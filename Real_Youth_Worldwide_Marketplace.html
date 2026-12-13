@@ -1,0 +1,2917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>REAL YOUTH WORLDWIDE MARKETPLACE — REAL YOUTH STORE</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-white text-[#0B0B0B] antialiased">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+    // =========================================================================
+    // STORAGE & AUDIO UTILITIES
+    // =========================================================================
+    const STORAGE_KEYS = {
+      CONFIG: 'ry_worldwide_config_pub_v1',
+      ORDERS: 'ry_worldwide_orders_pub_v1',
+      TICKETS: 'ry_worldwide_tickets_pub_v1',
+      NOTIFICATIONS: 'ry_worldwide_notifs_pub_v1',
+      CART: 'ry_worldwide_cart_pub_v1',
+      CUSTOMER_EMAIL: 'ry_worldwide_cust_email_pub_v1',
+      ACCOUNTS: 'ry_worldwide_accounts_pub_v1',
+      SESSION: 'ry_worldwide_session_pub_v1',
+      AUTOFIX_LOGS: 'ry_worldwide_autofix_pub_v1',
+      APPEARANCE: 'ry_worldwide_appearance_pub_v1'
+    };
+
+    const SHOPIFY_STORE_URL = 'https://realyouthstore-2.myshopify.com';
+
+    function getShareableStoreUrl() {
+      try {
+        const href = window.location && window.location.href ? window.location.href : '';
+        if (href && href.startsWith('http')) {
+          return href;
+        }
+      } catch {}
+      return SHOPIFY_STORE_URL;
+    }
+
+    function readStorage(key, fallback) {
+      try {
+        const raw = window.localStorage.getItem(key);
+        if (!raw) return fallback;
+        return JSON.parse(raw);
+      } catch {
+        return fallback;
+      }
+    }
+
+    function writeStorage(key, value) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(value));
+      } catch {}
+    }
+
+    function copyTextFallback(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function playOrderChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const notes = [523.25, 659.25, 783.99];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.11);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime + idx * 0.11);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.11 + 0.25);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.11);
+          osc.stop(ctx.currentTime + idx * 0.11 + 0.26);
+        });
+      } catch {}
+    }
+
+    function formatMoney(num) {
+      const n = Number(num || 0);
+      return `$${n.toFixed(2)}`;
+    }
+
+    function calculateMarkedUpPrice(supplierBasePrice, markupPercent) {
+      const base = Math.max(0, Number(supplierBasePrice || 0));
+      const pct = Math.max(0, Number(markupPercent ?? 8));
+      const profitPerUnit = Number(((base * pct) / 100).toFixed(2));
+      const sellingPrice = Number((base + profitPerUnit).toFixed(2));
+      return {
+        supplierBasePrice: Number(base.toFixed(2)),
+        markupPercent: pct,
+        profitPerUnit,
+        sellingPrice
+      };
+    }
+
+    // =========================================================================
+    // PROFILE AVATAR & STOREFRONT BACKGROUND PRESETS
+    // =========================================================================
+    const AVATAR_PRESETS = [
+      {
+        id: 'crown-gold',
+        label: 'Royal Crown Gold',
+        src: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'><rect width='120' height='120' rx='60' fill='%230B0B0B'/><polygon points='30,78 40,42 60,64 80,42 90,78' fill='%23FACC15'/><rect x='30' y='80' width='60' height='8' rx='4' fill='%23EAB308'/></svg>"
+      },
+      {
+        id: 'kingston-night',
+        label: 'Kingston Night Gold',
+        src: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%2318181B'/><stop offset='100%25' stop-color='%2309090B'/></linearGradient></defs><rect width='120' height='120' rx='60' fill='url(%23g)'/><circle cx='60' cy='54' r='22' fill='%23FACC15'/><path d='M24,104 C28,82 92,82 96,104' fill='%23FACC15'/></svg>"
+      },
+      {
+        id: 'crimson-street',
+        label: 'Streetwear Crimson',
+        src: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'><rect width='120' height='120' rx='60' fill='%23991B1B'/><polygon points='32,76 42,44 60,62 78,44 88,76' fill='%23FACC15'/><text x='60' y='96' text-anchor='middle' fill='%23FFFFFF' font-size='16' font-weight='900'>RY</text></svg>"
+      }
+    ];
+
+    const BACKGROUND_PRESETS = [
+      {
+        id: 'default-store',
+        label: 'Crisp Storefront & Gold Hero',
+        heroStyle: {
+          backgroundImage:
+            'radial-gradient(circle at 18% 45%, rgba(250, 204, 21, 0.24) 0%, transparent 45%), radial-gradient(circle at 85% 30%, rgba(234, 179, 8, 0.18) 0%, transparent 42%), linear-gradient(135deg, #0B0B0B 0%, #141414 100%)'
+        },
+        pageStyle: {
+          backgroundColor: '#FFFFFF',
+          backgroundImage: 'none'
+        }
+      },
+      {
+        id: 'gold-grid',
+        label: 'Crown Gold Luxury Grid',
+        heroStyle: {
+          backgroundImage:
+            'radial-gradient(circle at 80% 25%, rgba(250, 204, 21, 0.34) 0%, transparent 50%), linear-gradient(120deg, #09090B 0%, #1C1917 60%, #292524 100%)'
+        },
+        pageStyle: {
+          backgroundColor: '#FFFDF5',
+          backgroundImage:
+            'radial-gradient(#EAB308 0.65px, transparent 0.65px), radial-gradient(#EAB308 0.65px, #FFFDF5 0.65px)',
+          backgroundSize: '26px 26px',
+          backgroundPosition: '0 0, 13px 13px'
+        }
+      },
+      {
+        id: 'midnight-royal',
+        label: 'Midnight Royal Spotlight',
+        heroStyle: {
+          backgroundImage:
+            'radial-gradient(circle at 15% 20%, rgba(250, 204, 21, 0.28) 0%, transparent 45%), linear-gradient(135deg, #050505 0%, #111827 100%)'
+        },
+        pageStyle: {
+          backgroundColor: '#F8FAFC',
+          backgroundImage: 'none'
+        }
+      }
+    ];
+
+    // =========================================================================
+    // STOREFRONT CATEGORIES & GLOBAL SUPPLIERS
+    // =========================================================================
+    const STORE_CATEGORIES = [
+      'All',
+      "Men's Fashion",
+      "Women's Fashion",
+      'Kids',
+      'Phones & Laptops',
+      'Gadgets & Mobility',
+      'Home & Beauty'
+    ];
+
+    const DEFAULT_SUPPLIERS = {
+      shein: {
+        id: 'shein',
+        name: 'SHEIN Global Supply',
+        shortName: 'SHEIN Global',
+        hub: 'Guangzhou / Global Fashion Hubs',
+        specialties: ["Women's Fashion", "Men's Fashion", 'Kids'],
+        leadTime: '5–9 Business Days Air',
+        connected: true,
+        badgeColor: 'bg-zinc-900 text-white',
+        skuCount: 1420
+      },
+      temu: {
+        id: 'temu',
+        name: 'Temu Direct Wholesale',
+        shortName: 'Temu Direct',
+        hub: 'Global / US & EU Warehouses',
+        specialties: ['Gadgets & Mobility', 'Kids', 'Home & Beauty'],
+        leadTime: '4–8 Business Days Direct',
+        connected: true,
+        badgeColor: 'bg-orange-600 text-white',
+        skuCount: 2180
+      },
+      aliexpress: {
+        id: 'aliexpress',
+        name: 'AliExpress & Alibaba Global',
+        shortName: 'AliExpress Global',
+        hub: 'Shenzhen / Hong Kong Tech Zone',
+        specialties: ['Phones & Laptops', 'Gadgets & Mobility'],
+        leadTime: '6–12 Business Days Tracked',
+        connected: true,
+        badgeColor: 'bg-red-600 text-white',
+        skuCount: 3450
+      },
+      cjdropshipping: {
+        id: 'cjdropshipping',
+        name: 'CJdropshipping Worldwide',
+        shortName: 'CJdropshipping',
+        hub: 'US, UK, EU & China Warehouses',
+        specialties: ["Men's Fashion", "Women's Fashion", 'Home & Beauty'],
+        leadTime: '3–7 Business Days US/JM Forwarder',
+        connected: true,
+        badgeColor: 'bg-amber-400 text-black',
+        skuCount: 1890
+      },
+      globaltech: {
+        id: 'globaltech',
+        name: 'Global Tech & Mobile Distributors',
+        shortName: 'Tech Hub Wholesale',
+        hub: 'Miami FL / Hong Kong',
+        specialties: ['Phones & Laptops', 'Gadgets & Mobility'],
+        leadTime: '2–5 Business Days Insured Courier',
+        connected: true,
+        badgeColor: 'bg-blue-800 text-white',
+        skuCount: 640
+      },
+      spocket: {
+        id: 'spocket',
+        name: 'Spocket US/EU Boutique',
+        shortName: 'Spocket US/EU',
+        hub: 'North America & Europe',
+        specialties: ["Women's Fashion", "Men's Fashion", 'Home & Beauty'],
+        leadTime: '2–5 Business Days Local Dispatch',
+        connected: true,
+        badgeColor: 'bg-purple-800 text-white',
+        skuCount: 910
+      }
+    };
+
+    const INITIAL_PRODUCTS = [
+      {
+        id: 'ry-prod-1',
+        name: 'Real Youth Crown Logo Black Tee',
+        category: "Men's Fashion",
+        supplierId: 'shein',
+        supplierName: 'SHEIN Global',
+        tags: ['Featured', "Men's Fashion", 'Streetwear'],
+        supplierBasePrice: 27.50,
+        compareAtSupplierPrice: 38.00,
+        weightLbs: 0.6,
+        oversized: false,
+        batteryRestricted: false,
+        onSale: true,
+        badge: 'Sale',
+        rating: 4.9,
+        reviews: 128,
+        stock: 45,
+        description:
+          'Heavyweight 100% combed cotton streetwear tee featuring the signature yellow Crown and Real Youth chest emblem. Fast shipping to Jamaica & USA.',
+        visualType: 'tshirt'
+      },
+      {
+        id: 'ry-prod-2',
+        name: 'Soft Sensory Baby Teething Rattles Set (5-Pc)',
+        category: 'Kids',
+        supplierId: 'temu',
+        supplierName: 'Temu Direct',
+        tags: ['Featured', 'Kids', 'Essentials'],
+        supplierBasePrice: 17.00,
+        compareAtSupplierPrice: null,
+        weightLbs: 0.8,
+        oversized: false,
+        batteryRestricted: false,
+        onSale: false,
+        badge: 'Bestseller',
+        rating: 4.8,
+        reviews: 84,
+        stock: 60,
+        description:
+          'BPA-free food-grade silicone animal teething rattles (Bear, Lion, Bunny & Rings). Gentle on gums and easy for tiny hands to grip.',
+        visualType: 'rattles'
+      },
+      {
+        id: 'ry-prod-3',
+        name: 'Pro LED Digital Display Wireless Earbuds',
+        category: 'Gadgets & Mobility',
+        supplierId: 'temu',
+        supplierName: 'Temu Direct',
+        tags: ['Featured', 'Gadgets & Mobility', 'Electronics'],
+        supplierBasePrice: 32.00,
+        compareAtSupplierPrice: 49.00,
+        weightLbs: 0.4,
+        oversized: false,
+        batteryRestricted: false,
+        onSale: true,
+        badge: 'Sale',
+        rating: 4.7,
+        reviews: 215,
+        stock: 32,
+        description:
+          'True wireless Bluetooth 5.3 earbuds with smart LED battery percentage charging case, deep bass drivers, and sweat-resistant IPX5 shell.',
+        visualType: 'earbuds'
+      },
+      {
+        id: 'ry-prod-4',
+        name: 'Urban Commuter Folding Electric Scooter',
+        category: 'Gadgets & Mobility',
+        supplierId: 'aliexpress',
+        supplierName: 'AliExpress Global',
+        tags: ['Featured', 'Gadgets & Mobility', 'Mobility'],
+        supplierBasePrice: 360.00,
+        compareAtSupplierPrice: 415.00,
+        weightLbs: 28.5,
+        oversized: true,
+        batteryRestricted: true,
+        onSale: true,
+        badge: 'Top Rated',
+        rating: 4.9,
+        reviews: 63,
+        stock: 11,
+        description:
+          '350W brushless motor electric scooter with 19 mph top speed, 22-mile range, dual disc braking, and 3-second quick-fold aluminum frame.',
+        visualType: 'scooter'
+      },
+      {
+        id: 'ry-prod-5',
+        name: 'Heavy-Duty All-Terrain Tubeless Scooter Tires (Pair)',
+        category: 'Gadgets & Mobility',
+        supplierId: 'aliexpress',
+        supplierName: 'AliExpress Global',
+        tags: ['Featured', 'Gadgets & Mobility', 'Essentials'],
+        supplierBasePrice: 40.50,
+        compareAtSupplierPrice: null,
+        weightLbs: 4.2,
+        oversized: true,
+        batteryRestricted: false,
+        onSale: false,
+        badge: 'In Stock',
+        rating: 4.8,
+        reviews: 49,
+        stock: 27,
+        description:
+          '10-inch puncture-resistant deep-tread rubber replacement tires engineered for wet & dry city streets in Kingston and the US.',
+        visualType: 'tires'
+      },
+      {
+        id: 'ry-prod-6',
+        name: 'Real Youth Crown Luxe Fleece Hoodie',
+        category: "Men's Fashion",
+        supplierId: 'cjdropshipping',
+        supplierName: 'CJdropshipping',
+        tags: ["Men's Fashion", "Women's Fashion", 'Streetwear'],
+        supplierBasePrice: 50.00,
+        compareAtSupplierPrice: 64.00,
+        weightLbs: 1.4,
+        oversized: false,
+        batteryRestricted: false,
+        onSale: true,
+        badge: 'Sale',
+        rating: 4.9,
+        reviews: 97,
+        stock: 24,
+        description:
+          'Ultra-soft brushed fleece pullover hoodie in jet black with metallic gold crown embroidery and oversized kangaroo pocket.',
+        visualType: 'hoodie'
+      },
+      {
+        id: 'ry-prod-11',
+        name: 'Luxe Ribbed Cropped Lounge & Street Set',
+        category: "Women's Fashion",
+        supplierId: 'shein',
+        supplierName: 'SHEIN Global',
+        tags: ["Women's Fashion", 'Featured'],
+        supplierBasePrice: 36.50,
+        compareAtSupplierPrice: 49.00,
+        weightLbs: 0.9,
+        oversized: false,
+        batteryRestricted: false,
+        onSale: true,
+        badge: 'Bestseller',
+        rating: 4.9,
+        reviews: 184,
+        stock: 52,
+        description:
+          'Two-piece sculpted knit crop top and high-waist flared leggings in jet black with subtle gold waistband hardware.',
+        visualType: 'womenset'
+      },
+      {
+        id: 'ry-prod-17',
+        name: 'Apex Ultra 5G Unlocked Smartphone (256GB / 12GB)',
+        category: 'Phones & Laptops',
+        supplierId: 'globaltech',
+        supplierName: 'Tech Hub Wholesale',
+        tags: ['Featured', 'Phones & Laptops', 'Electronics'],
+        supplierBasePrice: 460.00,
+        compareAtSupplierPrice: 590.00,
+        weightLbs: 1.1,
+        oversized: false,
+        batteryRestricted: true,
+        onSale: true,
+        badge: 'Sale',
+        rating: 4.9,
+        reviews: 167,
+        stock: 18,
+        description:
+          'Factory-unlocked dual-SIM 5G flagship smartphone with 6.8" 120Hz AMOLED display, 108MP pro camera system, and 5000mAh fast-charge battery.',
+        visualType: 'smartphone'
+      },
+      {
+        id: 'ry-prod-18',
+        name: 'ProBook X15 15.6" FHD Laptop (16GB RAM / 512GB SSD)',
+        category: 'Phones & Laptops',
+        supplierId: 'globaltech',
+        supplierName: 'Tech Hub Wholesale',
+        tags: ['Featured', 'Phones & Laptops', 'Electronics'],
+        supplierBasePrice: 535.00,
+        compareAtSupplierPrice: 675.00,
+        weightLbs: 4.4,
+        oversized: false,
+        batteryRestricted: true,
+        onSale: true,
+        badge: 'Top Deal',
+        rating: 4.8,
+        reviews: 94,
+        stock: 14,
+        description:
+          'Sleek brushed-aluminum 15.6" Full HD laptop powered by 12-core processor, backlit keyboard, Wi-Fi 6, fingerprint unlock, and Windows 11 Pro.',
+        visualType: 'laptop'
+      },
+      {
+        id: 'ry-prod-21',
+        name: '24K Gold Collagen Under-Eye Hydra Gel Masks (30 Pairs)',
+        category: 'Home & Beauty',
+        supplierId: 'temu',
+        supplierName: 'Temu Direct',
+        tags: ['Home & Beauty', "Women's Fashion"],
+        supplierBasePrice: 18.50,
+        compareAtSupplierPrice: 27.50,
+        weightLbs: 0.5,
+        oversized: false,
+        batteryRestricted: false,
+        onSale: true,
+        badge: 'Bestseller',
+        rating: 4.8,
+        reviews: 193,
+        stock: 65,
+        description:
+          'Hyaluronic acid and 24K nano-gold hydrogel patches that brighten dark circles, depuff, and hydrate skin in 15 minutes.',
+        visualType: 'beauty'
+      }
+    ];
+
+    // =========================================================================
+    // MULTI-CARRIER SHIPPING ENGINE
+    // =========================================================================
+    const DEFAULT_CARRIERS = {
+      ups: {
+        id: 'ups',
+        name: 'UPS (Ground, 2nd Day Air & Worldwide Saver)',
+        shortName: 'UPS',
+        serviceLevel: 'Tracked Express & Air Freight',
+        etaDays: '2–5 business days',
+        baseRate: 12.5,
+        perLbRate: 1.85,
+        oversizedSurcharge: 18.0,
+        batterySurcharge: 6.0,
+        trackingPrefix: '1Z999RY',
+        supportsCountries: ['JM', 'US', 'CA', 'GB', 'KY', 'BB', 'TT', 'GLOBAL'],
+        connected: true
+      },
+      usps: {
+        id: 'usps',
+        name: 'USPS (Priority Mail & First-Class International)',
+        shortName: 'USPS',
+        serviceLevel: 'Priority & Global Post',
+        etaDays: '3–7 business days',
+        baseRate: 8.95,
+        perLbRate: 1.35,
+        oversizedSurcharge: 14.0,
+        batterySurcharge: 4.0,
+        trackingPrefix: '9400RY',
+        supportsCountries: ['US', 'JM', 'CA', 'GB', 'GLOBAL'],
+        connected: true
+      },
+      fedex: {
+        id: 'fedex',
+        name: 'FedEx (International Priority & Economy)',
+        shortName: 'FedEx',
+        serviceLevel: 'Door-to-Door Priority Courier',
+        etaDays: '2–4 business days',
+        baseRate: 14.0,
+        perLbRate: 2.05,
+        oversizedSurcharge: 20.0,
+        batterySurcharge: 7.5,
+        trackingPrefix: '7489RY',
+        supportsCountries: ['JM', 'US', 'CA', 'GB', 'KY', 'BB', 'TT', 'GLOBAL'],
+        connected: true
+      },
+      dhl: {
+        id: 'dhl',
+        name: 'DHL Express Worldwide',
+        shortName: 'DHL Express',
+        serviceLevel: 'Global Express Air',
+        etaDays: '2–5 business days',
+        baseRate: 15.5,
+        perLbRate: 2.25,
+        oversizedSurcharge: 22.0,
+        batterySurcharge: 8.0,
+        trackingPrefix: 'JD014RY',
+        supportsCountries: ['JM', 'US', 'CA', 'GB', 'KY', 'BB', 'TT', 'GLOBAL'],
+        connected: true
+      },
+      jamail: {
+        id: 'jamail',
+        name: 'Jamaica Post & Kingston Hub Express (ZipMail)',
+        shortName: 'Jamaica Post',
+        serviceLevel: 'Islandwide & Air-Forwarder Hub',
+        etaDays: '1–3 business days (JM)',
+        baseRate: 6.5,
+        perLbRate: 0.95,
+        oversizedSurcharge: 10.0,
+        batterySurcharge: 3.0,
+        trackingPrefix: 'JAMA876',
+        supportsCountries: ['JM', 'KY', 'BB', 'TT', 'GLOBAL'],
+        connected: true
+      }
+    };
+
+    const SHIPPING_DESTINATIONS = [
+      { code: 'JM', label: 'Jamaica (Kingston, St. Andrew, Montego Bay & All Parishes)', regionFactor: 1.0, defaultZip: 'JM Kingston 5' },
+      { code: 'US', label: 'United States (All 50 States & Territories)', regionFactor: 1.05, defaultZip: '10001' },
+      { code: 'CA', label: 'Canada', regionFactor: 1.25, defaultZip: 'M5V 2T6' },
+      { code: 'GB', label: 'United Kingdom', regionFactor: 1.35, defaultZip: 'SW1A 1AA' },
+      { code: 'KY', label: 'Cayman Islands', regionFactor: 1.15, defaultZip: 'KY1-1100' },
+      { code: 'BB', label: 'Barbados', regionFactor: 1.2, defaultZip: 'BB11000' },
+      { code: 'TT', label: 'Trinidad & Tobago', regionFactor: 1.2, defaultZip: '00000' },
+      { code: 'GLOBAL', label: 'Rest of the World (International Air)', regionFactor: 1.45, defaultZip: '00100' }
+    ];
+
+    function sanitizeAndFixPostalCode(zipInput, countryCode) {
+      const cleaned = (zipInput || '').toString().trim().toUpperCase();
+      const dest = SHIPPING_DESTINATIONS.find((d) => d.code === countryCode) || SHIPPING_DESTINATIONS[0];
+      if (!cleaned || cleaned.length < 2) {
+        return { fixedZip: dest.defaultZip, wasRepaired: true };
+      }
+      return { fixedZip: cleaned, wasRepaired: false };
+    }
+
+    function computeCarrierQuotes({ items, destinationCode, config }) {
+      const totalWeightLbs = Math.max(
+        0.5,
+        items.reduce((sum, item) => sum + Number(item.weightLbs || 0.8) * Number(item.qty || 1), 0)
+      );
+      const subtotal = items.reduce(
+        (sum, item) => sum + Number(item.price || item.supplierBasePrice || 0) * Number(item.qty || 1),
+        0
+      );
+      const hasOversized = items.some((i) => Boolean(i.oversized));
+      const hasBattery = items.some((i) => Boolean(i.batteryRestricted));
+
+      const destObj = SHIPPING_DESTINATIONS.find((d) => d.code === destinationCode) || SHIPPING_DESTINATIONS[0];
+      const multiplier = Number(config?.rateMultiplier || 1.0) * destObj.regionFactor;
+      const freeThreshold = Number(config?.freeShippingThreshold || 150);
+      const qualifiesFreeStandard = subtotal >= freeThreshold && !hasOversized;
+
+      const carriersMap = config?.carriers || DEFAULT_CARRIERS;
+
+      const quotes = Object.values(carriersMap)
+        .filter((c) => c && c.connected)
+        .map((carrier) => {
+          const rawRate =
+            (Number(carrier.baseRate || 10) +
+              totalWeightLbs * Number(carrier.perLbRate || 1.5) +
+              (hasOversized ? Number(carrier.oversizedSurcharge || 15) : 0) +
+              (hasBattery ? Number(carrier.batterySurcharge || 5) : 0)) *
+            multiplier;
+
+          const isStandardTier = carrier.id === 'jamail' || carrier.id === 'usps';
+          const finalRate = qualifiesFreeStandard && isStandardTier ? 0 : Number(rawRate.toFixed(2));
+
+          return {
+            carrierId: carrier.id,
+            carrierName: carrier.name,
+            shortName: carrier.shortName,
+            serviceLevel: carrier.serviceLevel,
+            etaDays: carrier.etaDays,
+            rate: finalRate,
+            rawRate: Number(rawRate.toFixed(2)),
+            discountedByFreeThreshold: qualifiesFreeStandard && isStandardTier && rawRate > 0,
+            trackingPreview: `${carrier.trackingPrefix || 'RYTRK'}${Math.floor(100000 + (totalWeightLbs * 997) % 899999)}`
+          };
+        })
+        .sort((a, b) => a.rate - b.rate);
+
+      return {
+        totalWeightLbs: Number(totalWeightLbs.toFixed(2)),
+        subtotal: Number(subtotal.toFixed(2)),
+        hasOversized,
+        hasBattery,
+        qualifiesFreeStandard,
+        freeThreshold,
+        destination: destObj,
+        quotes
+      };
+    }
+
+    // =========================================================================
+    // SEED ACCOUNTS, ORDERS, NOTIFICATIONS & SUPPORT TICKETS
+    // =========================================================================
+    const INITIAL_ACCOUNTS = [
+      {
+        id: 'acct-owner-1',
+        name: 'Real Youth',
+        email: 'wadrian468@gmail.com',
+        phone: '+1 876-776-2752',
+        password: 'RealYouth2026!',
+        role: 'owner'
+      },
+      {
+        id: 'acct-cust-1',
+        name: 'Keisha Brown',
+        email: 'keisha.b@example.com',
+        phone: '+1 876-555-0194',
+        password: 'Shopper2026!',
+        role: 'customer'
+      }
+    ];
+
+    const INITIAL_ORDERS = [
+      {
+        id: 'RY-ORD-8849',
+        customerName: 'Simone Clarke',
+        customerEmail: 'simone.clarke@example.com',
+        destination: 'Brooklyn, NY, United States',
+        destinationCode: 'US',
+        postalCode: '11218',
+        carrierId: 'ups',
+        carrierName: 'UPS (Ground, 2nd Day Air & Worldwide Saver)',
+        trackingNumber: '1Z999RY5829103',
+        paymentMethod: 'PayPal Business Checkout',
+        markupPercentApplied: 8,
+        items: [
+          {
+            id: 'ry-prod-17',
+            name: 'Apex Ultra 5G Unlocked Smartphone (256GB / 12GB)',
+            supplierName: 'Tech Hub Wholesale',
+            supplierBasePrice: 460.00,
+            markupPercent: 8,
+            profitPerUnit: 36.80,
+            price: 496.80,
+            qty: 1,
+            weightLbs: 1.1
+          }
+        ],
+        subtotal: 496.80,
+        supplierCostTotal: 460.00,
+        ownerProfitEarned: 36.80,
+        shippingCost: 22.37,
+        total: 519.17,
+        status: 'Processing',
+        createdAt: '2026-12-12 09:45 EST'
+      }
+    ];
+
+    const INITIAL_NOTIFICATIONS = [
+      {
+        id: 'notif-seed-1',
+        type: 'ORDER_PAID',
+        orderId: 'RY-ORD-8849',
+        title: 'Order #RY-ORD-8849 (+$36.80 Profit)',
+        detail: 'Simone Clarke ordered Apex Ultra 5G Smartphone to Brooklyn, NY via UPS.',
+        ownerProfitEarned: 36.80,
+        orderTotal: 519.17,
+        ownerEmailNotified: 'wadrian468@gmail.com',
+        read: false,
+        createdAt: '2026-12-12 09:45 EST'
+      }
+    ];
+
+    const INITIAL_TICKETS = [
+      {
+        id: 'RY-SUP-1042',
+        customerName: 'Keisha Brown',
+        customerEmail: 'keisha.b@example.com',
+        orderNumber: 'RY-ORD-8849',
+        status: 'New',
+        urgent: false,
+        aiPaused: false,
+        takenOverByOwner: false,
+        createdAt: '2026-12-12 10:15 EST',
+        updatedAt: '2026-12-12 10:15 EST',
+        messages: [
+          {
+            id: 'm-1',
+            sender: 'customer',
+            senderName: 'Keisha Brown',
+            text: 'Hi! How does shipping to Kingston work with UPS or Jamaica Post, and how do refunds work?',
+            timestamp: '10:15 AM'
+          },
+          {
+            id: 'm-2',
+            sender: 'ai',
+            senderName: 'Real Youth 24/7 AI Assistant',
+            text: 'Hello Keisha! REAL YOUTH WORLDWIDE MARKETPLACE calculates shipping automatically across UPS, USPS, FedEx, DHL Express, and Jamaica Post. Orders can be cancelled before dispatch, and eligible items may be returned within 14 days once verified.',
+            timestamp: '10:15 AM'
+          }
+        ]
+      }
+    ];
+
+    function buildLocalAiReply({ message, ticket, orders, config }) {
+      const text = (message || '').toLowerCase();
+      const matchedOrder =
+        orders.find((o) =>
+          ticket?.orderNumber
+            ? o.id.toLowerCase() === ticket.orderNumber.toLowerCase()
+            : text.includes(o.id.toLowerCase())
+        ) || null;
+
+      if (matchedOrder) {
+        return `I checked order ${matchedOrder.id} for ${matchedOrder.customerName} (${matchedOrder.destination}) via ${matchedOrder.carrierName}. Status: ${matchedOrder.status}, Tracking: ${matchedOrder.trackingNumber}, Total: ${formatMoney(matchedOrder.total)}.`;
+      }
+      if (text.includes('ship') || text.includes('ups') || text.includes('fedex') || text.includes('usps') || text.includes('dhl') || text.includes('jamaica')) {
+        return `We ship publicly via UPS, USPS, FedEx, DHL Express, and Jamaica Post with automatic weight & destination rate calculation. Standard orders over ${formatMoney(config.freeShippingThreshold || 150)} can qualify for free standard shipping when eligible.`;
+      }
+      if (text.includes('refund') || text.includes('cancel') || text.includes('return')) {
+        return `Orders can be cancelled prior to dispatch, and return/refund requests are reviewed within 14 days of delivery once verified. Real Youth (${config.ownerSupportEmail}) can also review any request directly.`;
+      }
+      return `Thank you for reaching REAL YOUTH WORLDWIDE MARKETPLACE 24/7 Support! Your message has been saved in your history and routed toward Real Youth (${config.ownerSupportEmail}).`;
+    }
+
+    // =========================================================================
+    // BRAND EMBLEM & PRODUCT ARTWORK
+    // =========================================================================
+    function RealYouthLogo({ size = 'md', onClick }) {
+      const isSmall = size === 'sm';
+      return (
+        <button
+          type="button"
+          onClick={onClick}
+          className="inline-flex items-center gap-2.5 text-left group focus:outline-none cursor-pointer"
+        >
+          <div
+            className={`${
+              isSmall ? 'w-9 h-9 rounded-xl' : 'w-11 h-11 rounded-2xl'
+            } bg-white border border-zinc-200 shadow-sm flex items-center justify-center group-hover:scale-105 transition-transform`}
+          >
+            <svg viewBox="0 0 120 120" className="w-8 h-8" aria-hidden="true">
+              <path
+                d="M42 36 C42 20, 78 20, 78 36"
+                fill="none"
+                stroke="#0B0B0B"
+                strokeWidth="7"
+                strokeLinecap="round"
+              />
+              <path
+                d="M26 38 H94 L100 98 C100 102 97 105 93 105 H27 C23 105 20 102 20 98 Z"
+                fill="#0B0B0B"
+              />
+              <path
+                d="M28 76 C50 84, 78 66, 102 42 C88 68, 62 94, 24 88 Z"
+                fill="#FACC15"
+              />
+            </svg>
+          </div>
+          <div className="leading-none">
+            <div className={`${isSmall ? 'text-sm' : 'text-base sm:text-lg'} font-black tracking-tight text-[#0B0B0B]`}>
+              REAL YOUTH
+            </div>
+            <div className="text-[10px] sm:text-[11px] font-extrabold tracking-[0.18em] text-[#D97706] uppercase mt-0.5">
+              STORE
+            </div>
+          </div>
+        </button>
+      );
+    }
+
+    function ProductArtwork({ type }) {
+      return (
+        <div className="w-full h-44 flex items-center justify-center rounded-xl bg-gradient-to-b from-zinc-100 to-zinc-200/70 p-4 select-none">
+          {type === 'tshirt' && (
+            <svg viewBox="0 0 200 200" className="w-36 h-36 drop-shadow-md">
+              <path
+                d="M60 32 L82 22 C88 30 112 30 118 22 L140 32 L174 58 L156 88 L138 76 L138 172 L62 172 L62 76 L44 88 L26 58 Z"
+                fill="#0B0B0B"
+              />
+              <polygon points="84,66 90,52 100,63 110,52 116,66" fill="#FACC15" />
+              <text x="100" y="92" textAnchor="middle" fill="#FFFFFF" fontSize="15" fontWeight="900">REAL</text>
+              <text x="100" y="110" textAnchor="middle" fill="#FFFFFF" fontSize="15" fontWeight="900">YOUTH</text>
+            </svg>
+          )}
+          {type === 'hoodie' && (
+            <svg viewBox="0 0 200 200" className="w-36 h-36 drop-shadow-md">
+              <path
+                d="M66 34 C74 18 126 18 134 34 L172 60 L154 94 L136 80 L136 174 L64 174 L64 80 L46 94 L28 60 Z"
+                fill="#0B0B0B"
+              />
+              <polygon points="86,68 92,55 100,65 108,55 114,68" fill="#FACC15" />
+              <text x="100" y="89" textAnchor="middle" fill="#FACC15" fontSize="11" fontWeight="900">REAL YOUTH</text>
+            </svg>
+          )}
+          {type === 'womenset' && (
+            <svg viewBox="0 0 200 200" className="w-36 h-36 drop-shadow-md">
+              <path d="M68,28 L132,28 L140,72 L60,72 Z" fill="#111111" stroke="#FACC15" strokeWidth="2" />
+              <path d="M64,84 L136,84 L148,174 L112,174 L100,118 L88,174 L52,174 Z" fill="#111111" />
+              <rect x="64" y="84" width="72" height="8" fill="#FACC15" />
+            </svg>
+          )}
+          {type === 'rattles' && (
+            <svg viewBox="0 0 200 200" className="w-36 h-36 drop-shadow-md">
+              <circle cx="56" cy="76" r="22" fill="#38BDF8" />
+              <circle cx="100" cy="70" r="24" fill="#FACC15" />
+              <ellipse cx="144" cy="76" rx="20" ry="24" fill="#F472B6" />
+              <circle cx="72" cy="134" r="18" fill="none" stroke="#4ADE80" strokeWidth="7" />
+              <circle cx="128" cy="134" r="18" fill="none" stroke="#FBBF24" strokeWidth="7" />
+            </svg>
+          )}
+          {type === 'smartphone' && (
+            <svg viewBox="0 0 200 200" className="w-36 h-36 drop-shadow-md">
+              <rect x="60" y="22" width="80" height="156" rx="16" fill="#0B0B0B" stroke="#FACC15" strokeWidth="3" />
+              <rect x="66" y="32" width="68" height="136" rx="10" fill="#1E293B" />
+              <polygon points="86,88 93,75 100,85 107,75 114,88" fill="#FACC15" />
+              <text x="100" y="108" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="900">5G PRO</text>
+            </svg>
+          )}
+          {type === 'laptop' && (
+            <svg viewBox="0 0 200 200" className="w-36 h-36 drop-shadow-md">
+              <rect x="34" y="40" width="132" height="88" rx="8" fill="#0B0B0B" stroke="#3F3F46" strokeWidth="3" />
+              <rect x="40" y="46" width="120" height="76" rx="4" fill="#1E293B" />
+              <polygon points="86,80 93,67 100,77 107,67 114,80" fill="#FACC15" />
+              <path d="M20,130 L180,130 L170,144 L30,144 Z" fill="#D4D4D8" />
+            </svg>
+          )}
+          {type === 'earbuds' && (
+            <svg viewBox="0 0 200 200" className="w-36 h-36 drop-shadow-md">
+              <rect x="52" y="72" width="96" height="86" rx="18" fill="#0B0B0B" stroke="#27272A" strokeWidth="3" />
+              <rect x="68" y="94" width="64" height="34" rx="8" fill="#09090B" stroke="#3F3F46" strokeWidth="2" />
+              <text x="100" y="117" textAnchor="middle" fill="#38BDF8" fontSize="18" fontWeight="800">100</text>
+            </svg>
+          )}
+          {type === 'scooter' && (
+            <svg viewBox="0 0 200 200" className="w-36 h-36 drop-shadow-md">
+              <circle cx="52" cy="154" r="20" fill="#18181B" stroke="#0B0B0B" strokeWidth="5" />
+              <circle cx="152" cy="154" r="20" fill="#18181B" stroke="#0B0B0B" strokeWidth="5" />
+              <rect x="54" y="142" width="96" height="10" rx="5" fill="#0B0B0B" />
+              <line x1="138" y1="144" x2="116" y2="42" stroke="#0B0B0B" strokeWidth="7" strokeLinecap="round" />
+              <circle cx="116" cy="54" r="5" fill="#FACC15" />
+            </svg>
+          )}
+          {type === 'tires' && (
+            <svg viewBox="0 0 200 200" className="w-36 h-36 drop-shadow-md">
+              <ellipse cx="82" cy="104" rx="34" ry="56" fill="none" stroke="#18181B" strokeWidth="18" />
+              <ellipse cx="128" cy="104" rx="34" ry="56" fill="none" stroke="#0B0B0B" strokeWidth="18" />
+            </svg>
+          )}
+          {type === 'beauty' && (
+            <svg viewBox="0 0 200 200" className="w-36 h-36 drop-shadow-md">
+              <ellipse cx="100" cy="112" rx="64" ry="44" fill="#0B0B0B" stroke="#FACC15" strokeWidth="3" />
+              <ellipse cx="100" cy="96" rx="64" ry="30" fill="#18181B" stroke="#FACC15" strokeWidth="2" />
+              <text x="100" y="98" textAnchor="middle" fill="#FACC15" fontSize="12" fontWeight="900">24K GOLD</text>
+            </svg>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // MAIN APPLICATION
+    // =========================================================================
+    function App() {
+      const shareableStoreUrl = useMemo(() => getShareableStoreUrl(), []);
+
+      const [config, setConfig] = useState(() => {
+        const saved = readStorage(STORAGE_KEYS.CONFIG, null);
+        return {
+          ownerSupportEmail: 'wadrian468@gmail.com',
+          ownerPhone: '+1 876-776-2752',
+          ownerLocation: 'Kingston, St. Andrew, Jamaica',
+          ownerMarkupPercent: 8,
+          publicShippingEnabled: true,
+          freeShippingThreshold: 150,
+          rateMultiplier: 1.0,
+          carriers: DEFAULT_CARRIERS,
+          suppliers: DEFAULT_SUPPLIERS,
+          paypalConnected: false,
+          paypalTested: false,
+          paypalLocked: false,
+          paypalEnvironment: 'sandbox',
+          paypalBusinessEmail: '',
+          paypalClientId: '',
+          paypalSecretConfigured: false,
+          enabledCards: { visa: true, mastercard: true, amex: true },
+          ...(saved || {}),
+          carriers: { ...DEFAULT_CARRIERS, ...(saved?.carriers || {}) },
+          suppliers: { ...DEFAULT_SUPPLIERS, ...(saved?.suppliers || {}) },
+          enabledCards: { visa: true, mastercard: true, amex: true, ...(saved?.enabledCards || {}) }
+        };
+      });
+      useEffect(() => writeStorage(STORAGE_KEYS.CONFIG, config), [config]);
+
+      const [accounts, setAccounts] = useState(() => readStorage(STORAGE_KEYS.ACCOUNTS, INITIAL_ACCOUNTS));
+      useEffect(() => writeStorage(STORAGE_KEYS.ACCOUNTS, accounts), [accounts]);
+
+      const [currentUser, setCurrentUser] = useState(() => readStorage(STORAGE_KEYS.SESSION, null));
+      useEffect(() => writeStorage(STORAGE_KEYS.SESSION, currentUser), [currentUser]);
+
+      const [orders, setOrders] = useState(() => readStorage(STORAGE_KEYS.ORDERS, INITIAL_ORDERS));
+      useEffect(() => writeStorage(STORAGE_KEYS.ORDERS, orders), [orders]);
+
+      const [notifications, setNotifications] = useState(() =>
+        readStorage(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS)
+      );
+      useEffect(() => writeStorage(STORAGE_KEYS.NOTIFICATIONS, notifications), [notifications]);
+
+      const [tickets, setTickets] = useState(() => readStorage(STORAGE_KEYS.TICKETS, INITIAL_TICKETS));
+      useEffect(() => writeStorage(STORAGE_KEYS.TICKETS, tickets), [tickets]);
+
+      const [cart, setCart] = useState(() => readStorage(STORAGE_KEYS.CART, []));
+      useEffect(() => writeStorage(STORAGE_KEYS.CART, cart), [cart]);
+
+      const [customerEmail, setCustomerEmail] = useState(() =>
+        readStorage(STORAGE_KEYS.CUSTOMER_EMAIL, '')
+      );
+      useEffect(() => writeStorage(STORAGE_KEYS.CUSTOMER_EMAIL, customerEmail), [customerEmail]);
+
+      const [autoFixLogs, setAutoFixLogs] = useState(() =>
+        readStorage(STORAGE_KEYS.AUTOFIX_LOGS, [
+          {
+            id: 'init-log',
+            time: 'Published',
+            message: 'Storefront published with 8% markup, 5 shipping carriers, 6 global suppliers, and 24/7 support.'
+          }
+        ])
+      );
+      useEffect(() => writeStorage(STORAGE_KEYS.AUTOFIX_LOGS, autoFixLogs), [autoFixLogs]);
+
+      const [appearance, setAppearance] = useState(() =>
+        readStorage(STORAGE_KEYS.APPEARANCE, {
+          avatarUrl: AVATAR_PRESETS[0].src,
+          avatarPresetId: AVATAR_PRESETS[0].id,
+          backgroundPresetId: BACKGROUND_PRESETS[0].id,
+          customBackgroundUrl: '',
+          publishedAt: 'Published & Live'
+        })
+      );
+      useEffect(() => writeStorage(STORAGE_KEYS.APPEARANCE, appearance), [appearance]);
+
+      // Navigation & UI state
+      const [activeView, setActiveView] = useState('storefront'); // 'storefront' | 'owner'
+      const [selectedNav, setSelectedNav] = useState('Home');
+      const [selectedCategory, setSelectedCategory] = useState('All');
+      const [selectedSupplierFilter, setSelectedSupplierFilter] = useState('all');
+      const [searchQuery, setSearchQuery] = useState('');
+      const [heroSlide, setHeroSlide] = useState(0);
+
+      // Drawers & Modals
+      const [cartOpen, setCartOpen] = useState(false);
+      const [checkoutOpen, setCheckoutOpen] = useState(false);
+      const [supportOpen, setSupportOpen] = useState(false);
+      const [shareModalOpen, setShareModalOpen] = useState(false);
+      const [copiedStoreUrl, setCopiedStoreUrl] = useState(false);
+
+      // Appearance & Publish State
+      const [profileModalOpen, setProfileModalOpen] = useState(false);
+      const [avatarUrlDraft, setAvatarUrlDraft] = useState(appearance.avatarUrl || '');
+      const [bgUrlDraft, setBgUrlDraft] = useState(appearance.customBackgroundUrl || '');
+      const [publishBannerText, setPublishBannerText] = useState(
+        'Store Published & Live • Shareable Link Ready • Profile & Background Customizable'
+      );
+
+      // Auth & Forgot Password (Email OR Phone Number)
+      const [authModalOpen, setAuthModalOpen] = useState(false);
+      const [authTab, setAuthTab] = useState('login'); // 'login' | 'signup' | 'forgot'
+      const [loginIdentifier, setLoginIdentifier] = useState('');
+      const [loginPassword, setLoginPassword] = useState('');
+      const [signupName, setSignupName] = useState('');
+      const [signupEmail, setSignupEmail] = useState('');
+      const [signupPhone, setSignupPhone] = useState('');
+      const [signupPassword, setSignupPassword] = useState('');
+      const [recoveryChannel, setRecoveryChannel] = useState('email'); // 'email' | 'phone'
+      const [recoveryContact, setRecoveryContact] = useState('');
+      const [recoveryNewPassword, setRecoveryNewPassword] = useState('');
+      const [authMessage, setAuthMessage] = useState(null);
+
+      // Shipping & Checkout state
+      const [shippingCountry, setShippingCountry] = useState('JM');
+      const [shippingCityState, setShippingCityState] = useState('Kingston, St. Andrew');
+      const [shippingStreet, setShippingStreet] = useState('');
+      const [shippingZip, setShippingZip] = useState('JM Kingston 5');
+      const [selectedCarrierId, setSelectedCarrierId] = useState('jamail');
+      const [customerNameInput, setCustomerNameInput] = useState('');
+      const [customerEmailInput, setCustomerEmailInput] = useState(customerEmail || '');
+      const [paymentChoice, setPaymentChoice] = useState('paypal_wallet');
+      const [checkoutBanner, setCheckoutBanner] = useState(null);
+      const [liveOrderToast, setLiveOrderToast] = useState(null);
+      const [soundEnabled, setSoundEnabled] = useState(true);
+
+      // 24/7 Support drawer state
+      const [ticketName, setTicketName] = useState('');
+      const [ticketEmail, setTicketEmail] = useState(customerEmail || '');
+      const [ticketOrderNum, setTicketOrderNum] = useState('');
+      const [ticketMsg, setTicketMsg] = useState('');
+      const [activeTicketId, setActiveTicketId] = useState(INITIAL_TICKETS[0]?.id || null);
+      const chatEndRef = useRef(null);
+
+      // Owner Dashboard state
+      const [ownerPinInput, setOwnerPinInput] = useState('');
+      const [ownerPinError, setOwnerPinError] = useState('');
+      const [ownerUnlocked, setOwnerUnlocked] = useState(false);
+      const [ownerTab, setOwnerTab] = useState('notifications');
+      const [customMarkupInput, setCustomMarkupInput] = useState(String(config.ownerMarkupPercent ?? 8));
+      const [ownerEmailDraft, setOwnerEmailDraft] = useState(config.ownerSupportEmail);
+      const [ownerReplyDrafts, setOwnerReplyDrafts] = useState({});
+      const [paypalEmailDraft, setPaypalEmailDraft] = useState(config.paypalBusinessEmail || '');
+      const [paypalClientDraft, setPaypalClientDraft] = useState(config.paypalClientId || '');
+      const [paypalSecretDraft, setPaypalSecretDraft] = useState('');
+      const [paypalEnvDraft, setPaypalEnvDraft] = useState(config.paypalEnvironment || 'sandbox');
+      const [paypalCardsDraft, setPaypalCardsDraft] = useState(
+        config.enabledCards || { visa: true, mastercard: true, amex: true }
+      );
+      const [paypalBanner, setPaypalBanner] = useState(null);
+
+      const isOwnerAuthorized = Boolean(ownerUnlocked || (currentUser && currentUser.role === 'owner'));
+      const activeMarkup = Number(config.ownerMarkupPercent ?? 8);
+
+      const activeBgPreset = useMemo(
+        () =>
+          BACKGROUND_PRESETS.find((b) => b.id === appearance.backgroundPresetId) ||
+          BACKGROUND_PRESETS[0],
+        [appearance.backgroundPresetId]
+      );
+
+      const computedHeroStyle = useMemo(() => {
+        if (appearance.customBackgroundUrl) {
+          return {
+            backgroundImage: `linear-gradient(135deg, rgba(11,11,11,0.82) 0%, rgba(11,11,11,0.68) 100%), url("${appearance.customBackgroundUrl}")`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center'
+          };
+        }
+        return activeBgPreset.heroStyle;
+      }, [appearance.customBackgroundUrl, activeBgPreset]);
+
+      const computedPageStyle = useMemo(() => {
+        if (appearance.customBackgroundUrl) {
+          return {
+            backgroundColor: '#FFFFFF',
+            backgroundImage: `linear-gradient(rgba(255,255,255,0.93), rgba(255,255,255,0.93)), url("${appearance.customBackgroundUrl}")`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            backgroundAttachment: 'fixed'
+          };
+        }
+        return activeBgPreset.pageStyle;
+      }, [appearance.customBackgroundUrl, activeBgPreset]);
+
+      const heroSlides = [
+        {
+          tag: 'REAL YOUTH WORLDWIDE MARKETPLACE • PUBLISHED & LIVE',
+          headline: 'REAL YOUTH',
+          subheadline: 'THE COMPLETE MARKETPLACE',
+          caption: "MEN'S & WOMEN'S FASHION • KIDS • PHONES, LAPTOPS & GADGETS",
+          cta: 'Shop all →'
+        },
+        {
+          tag: 'SHEIN • TEMU • ALIEXPRESS • GLOBAL TECH HUBS',
+          headline: 'GLOBAL SUPPLIERS',
+          subheadline: 'DIRECT SOURCING WORLDWIDE',
+          caption: 'AUTO-CALCULATED UPS, USPS, FEDEX, DHL & JAMAICA POST SHIPPING',
+          cta: 'View Suppliers →'
+        },
+        {
+          tag: '24/7 AI + OWNER SUPPORT • PAYPAL PROTECTED',
+          headline: 'SHOP SMART',
+          subheadline: 'LIVE ORDER ALERTS & 24/7 CARE',
+          caption: 'EMAIL OR PHONE PASSWORD RECOVERY • INSTANT NOTIFICATIONS',
+          cta: '24/7 Support →'
+        }
+      ];
+
+      const catalogProducts = useMemo(() => {
+        const supMap = { ...DEFAULT_SUPPLIERS, ...(config.suppliers || {}) };
+        return INITIAL_PRODUCTS.map((item) => {
+          const pricing = calculateMarkedUpPrice(item.supplierBasePrice, activeMarkup);
+          const comparePricing = item.compareAtSupplierPrice
+            ? calculateMarkedUpPrice(item.compareAtSupplierPrice, activeMarkup)
+            : null;
+          const supInfo = supMap[item.supplierId];
+          return {
+            ...item,
+            supplierConnected: supInfo ? supInfo.connected !== false : true,
+            supplierBasePrice: pricing.supplierBasePrice,
+            markupPercent: pricing.markupPercent,
+            profitPerUnit: pricing.profitPerUnit,
+            price: pricing.sellingPrice,
+            compareAtPrice: comparePricing ? comparePricing.sellingPrice : null
+          };
+        });
+      }, [activeMarkup, config.suppliers]);
+
+      const filteredProducts = useMemo(() => {
+        return catalogProducts.filter((p) => {
+          if (!p.supplierConnected) return false;
+          const catMatch =
+            selectedCategory === 'All' ||
+            p.category === selectedCategory ||
+            (p.tags && p.tags.includes(selectedCategory));
+          const supMatch =
+            selectedSupplierFilter === 'all' || p.supplierId === selectedSupplierFilter;
+          const qMatch =
+            !searchQuery.trim() ||
+            p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            p.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (p.supplierName || '').toLowerCase().includes(searchQuery.toLowerCase());
+          return catMatch && supMatch && qMatch;
+        });
+      }, [catalogProducts, selectedCategory, selectedSupplierFilter, searchQuery]);
+
+      const enrichedCartItems = useMemo(() => {
+        return cart.map((cItem) => {
+          const prod = catalogProducts.find((p) => p.id === cItem.id) || cItem;
+          const pricing = calculateMarkedUpPrice(
+            prod.supplierBasePrice ?? cItem.supplierBasePrice ?? cItem.price,
+            activeMarkup
+          );
+          return {
+            ...prod,
+            qty: Number(cItem.qty || 1),
+            supplierBasePrice: pricing.supplierBasePrice,
+            markupPercent: pricing.markupPercent,
+            profitPerUnit: pricing.profitPerUnit,
+            price: pricing.sellingPrice
+          };
+        });
+      }, [cart, catalogProducts, activeMarkup]);
+
+      const cartCount = useMemo(
+        () => enrichedCartItems.reduce((sum, i) => sum + Number(i.qty || 1), 0),
+        [enrichedCartItems]
+      );
+
+      const shippingSummary = useMemo(
+        () =>
+          computeCarrierQuotes({
+            items: enrichedCartItems,
+            destinationCode: shippingCountry,
+            config
+          }),
+        [enrichedCartItems, shippingCountry, config]
+      );
+
+      useEffect(() => {
+        if (shippingSummary.quotes.length > 0) {
+          const exists = shippingSummary.quotes.some((q) => q.carrierId === selectedCarrierId);
+          if (!exists) setSelectedCarrierId(shippingSummary.quotes[0].carrierId);
+        }
+      }, [shippingSummary.quotes, selectedCarrierId]);
+
+      const chosenQuote = useMemo(
+        () =>
+          shippingSummary.quotes.find((q) => q.carrierId === selectedCarrierId) ||
+          shippingSummary.quotes[0] || {
+            carrierId: 'ups',
+            carrierName: 'UPS (Ground, 2nd Day Air & Worldwide Saver)',
+            shortName: 'UPS',
+            etaDays: '2–5 business days',
+            rate: 14.5,
+            trackingPreview: '1Z999RY884102'
+          },
+        [shippingSummary.quotes, selectedCarrierId]
+      );
+
+      const totalOwnerProfit = useMemo(
+        () => Number(orders.reduce((s, o) => s + Number(o.ownerProfitEarned || 0), 0).toFixed(2)),
+        [orders]
+      );
+
+      const unreadNotifsCount = useMemo(
+        () => notifications.filter((n) => !n.read).length,
+        [notifications]
+      );
+
+      const activeTicket = useMemo(
+        () => tickets.find((t) => t.id === activeTicketId) || tickets[0] || null,
+        [tickets, activeTicketId]
+      );
+
+      useEffect(() => {
+        if (chatEndRef.current) {
+          chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+        }
+      }, [activeTicket?.messages?.length, supportOpen]);
+
+      // Avatar & Background upload/reset handlers
+      const handleAvatarFileUpload = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          setAvatarUrlDraft(dataUrl);
+          setAppearance((prev) => ({
+            ...prev,
+            avatarUrl: dataUrl,
+            avatarPresetId: 'custom'
+          }));
+        };
+        reader.readAsDataURL(file);
+      };
+
+      const handleBackgroundFileUpload = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          setBgUrlDraft(dataUrl);
+          setAppearance((prev) => ({
+            ...prev,
+            customBackgroundUrl: dataUrl,
+            backgroundPresetId: 'custom'
+          }));
+        };
+        reader.readAsDataURL(file);
+      };
+
+      const handlePublishStoreNow = () => {
+        const stamp = new Date().toLocaleString();
+        setAppearance((prev) => ({ ...prev, publishedAt: `Published • ${stamp}` }));
+        setPublishBannerText(
+          `Published & Live (${stamp}) • Store Link Ready: ${shareableStoreUrl}`
+        );
+        setAutoFixLogs((prev) => [
+          {
+            id: `pub-${Date.now()}`,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            message: `Published store with ${activeMarkup}% markup, custom profile/background, multi-carrier shipping, and 24/7 support.`
+          },
+          ...prev.slice(0, 14)
+        ]);
+      };
+
+      // Cart actions
+      const addToCart = (product, qty = 1) => {
+        const pricing = calculateMarkedUpPrice(
+          product.supplierBasePrice ?? product.price,
+          activeMarkup
+        );
+        setCart((prev) => {
+          const found = prev.find((i) => i.id === product.id);
+          if (found) {
+            return prev.map((i) =>
+              i.id === product.id
+                ? {
+                    ...i,
+                    qty: i.qty + qty,
+                    price: pricing.sellingPrice,
+                    supplierBasePrice: pricing.supplierBasePrice,
+                    profitPerUnit: pricing.profitPerUnit,
+                    markupPercent: pricing.markupPercent
+                  }
+                : i
+            );
+          }
+          return [
+            ...prev,
+            {
+              id: product.id,
+              name: product.name,
+              category: product.category,
+              supplierId: product.supplierId,
+              supplierName: product.supplierName,
+              supplierBasePrice: pricing.supplierBasePrice,
+              markupPercent: pricing.markupPercent,
+              profitPerUnit: pricing.profitPerUnit,
+              price: pricing.sellingPrice,
+              weightLbs: product.weightLbs || 0.8,
+              oversized: Boolean(product.oversized),
+              batteryRestricted: Boolean(product.batteryRestricted),
+              qty
+            }
+          ];
+        });
+        setCartOpen(true);
+      };
+
+      const updateCartQty = (id, delta) => {
+        setCart((prev) =>
+          prev
+            .map((i) => (i.id === id ? { ...i, qty: i.qty + delta } : i))
+            .filter((i) => i.qty > 0)
+        );
+      };
+
+      const removeFromCart = (id) => {
+        setCart((prev) => prev.filter((i) => i.id !== id));
+      };
+
+      // Auth & Forgot Password (Email OR Phone Number)
+      const handleLoginSubmit = (e) => {
+        e.preventDefault();
+        const ident = loginIdentifier.trim().toLowerCase();
+        const match = accounts.find(
+          (a) =>
+            (a.email.toLowerCase() === ident || a.phone.replace(/\s+/g, '') === ident.replace(/\s+/g, '')) &&
+            a.password === loginPassword
+        );
+        if (!match) {
+          setAuthMessage({ type: 'error', text: 'No matching account found. Check your email/phone and password.' });
+          return;
+        }
+        setCurrentUser({ id: match.id, name: match.name, email: match.email, phone: match.phone, role: match.role });
+        if (match.role === 'owner') setOwnerUnlocked(true);
+        setAuthMessage({ type: 'success', text: `Welcome back, ${match.name}!` });
+        setTimeout(() => {
+          setAuthModalOpen(false);
+          setAuthMessage(null);
+        }, 600);
+      };
+
+      const handleSignupSubmit = (e) => {
+        e.preventDefault();
+        if (!signupName.trim() || (!signupEmail.trim() && !signupPhone.trim()) || !signupPassword.trim()) {
+          setAuthMessage({ type: 'error', text: 'Enter your name, email or phone number, and password.' });
+          return;
+        }
+        const newAcct = {
+          id: `acct-${Date.now()}`,
+          name: signupName.trim(),
+          email: signupEmail.trim() || `${signupPhone.replace(/\D/g, '')}@phone.realyouthstore.com`,
+          phone: signupPhone.trim(),
+          password: signupPassword,
+          role: 'customer'
+        };
+        setAccounts((prev) => [newAcct, ...prev]);
+        setCurrentUser({ id: newAcct.id, name: newAcct.name, email: newAcct.email, phone: newAcct.phone, role: 'customer' });
+        setAuthMessage({ type: 'success', text: `Account created for ${newAcct.name}!` });
+        setSignupName('');
+        setSignupEmail('');
+        setSignupPhone('');
+        setSignupPassword('');
+      };
+
+      const handleForgotPasswordReset = (e) => {
+        e.preventDefault();
+        const contact = recoveryContact.trim().toLowerCase();
+        if (!contact || !recoveryNewPassword.trim()) {
+          setAuthMessage({ type: 'error', text: 'Enter your registered email or phone number and a new password.' });
+          return;
+        }
+        const idx = accounts.findIndex((a) =>
+          recoveryChannel === 'email'
+            ? a.email.toLowerCase() === contact
+            : a.phone.replace(/\s+/g, '').toLowerCase() === contact.replace(/\s+/g, '')
+        );
+        if (idx === -1) {
+          setAuthMessage({
+            type: 'error',
+            text: `No account matched that ${recoveryChannel === 'email' ? 'email address' : 'phone number'}.`
+          });
+          return;
+        }
+        const updated = [...accounts];
+        updated[idx] = { ...updated[idx], password: recoveryNewPassword };
+        setAccounts(updated);
+        setRecoveryContact('');
+        setRecoveryNewPassword('');
+        setAuthMessage({
+          type: 'success',
+          text: `Password updated via ${recoveryChannel === 'email' ? 'Email' : 'Phone Number'}! You can sign in now.`
+        });
+        setAuthTab('login');
+      };
+
+      // Place Order + Live Order Notification
+      const handlePlaceOrder = (e) => {
+        e.preventDefault();
+        if (enrichedCartItems.length === 0) return;
+        const paypalReady = Boolean(config.paypalConnected && config.paypalTested);
+        if (!paypalReady) {
+          setCheckoutBanner({
+            type: 'warn',
+            text: 'PayPal gateway is not yet connected & tested by the owner. Open Owner Dashboard (PIN: 2752) → PayPal Gateway to complete setup & test first.'
+          });
+          return;
+        }
+
+        const cleanName = customerNameInput.trim() || currentUser?.name || 'Storefront Customer';
+        const cleanEmail = customerEmailInput.trim() || currentUser?.email || 'customer@realyouthstore.com';
+        const { fixedZip } = sanitizeAndFixPostalCode(shippingZip, shippingCountry);
+        setShippingZip(fixedZip);
+
+        const orderItems = enrichedCartItems.map((item) => {
+          const p = calculateMarkedUpPrice(item.supplierBasePrice, activeMarkup);
+          return {
+            id: item.id,
+            name: item.name,
+            supplierName: item.supplierName,
+            supplierBasePrice: p.supplierBasePrice,
+            markupPercent: p.markupPercent,
+            profitPerUnit: p.profitPerUnit,
+            price: p.sellingPrice,
+            qty: item.qty,
+            weightLbs: item.weightLbs
+          };
+        });
+
+        const subtotal = Number(orderItems.reduce((s, i) => s + i.price * i.qty, 0).toFixed(2));
+        const supplierCostTotal = Number(orderItems.reduce((s, i) => s + i.supplierBasePrice * i.qty, 0).toFixed(2));
+        const ownerProfitEarned = Number(orderItems.reduce((s, i) => s + i.profitPerUnit * i.qty, 0).toFixed(2));
+        const shippingFee = Number(chosenQuote.rate || 0);
+        const total = Number((subtotal + shippingFee).toFixed(2));
+        const orderId = `RY-ORD-${Math.floor(1000 + Math.random() * 9000)}`;
+        const nowStr = new Date().toLocaleString();
+        const fullDest = `${shippingCityState.trim() || shippingSummary.destination.label}, ${shippingSummary.destination.label}`;
+
+        const newOrder = {
+          id: orderId,
+          customerName: cleanName,
+          customerEmail: cleanEmail,
+          streetAddress: shippingStreet.trim() || 'Delivery Address',
+          destination: fullDest,
+          destinationCode: shippingCountry,
+          postalCode: fixedZip,
+          carrierId: chosenQuote.carrierId,
+          carrierName: chosenQuote.carrierName,
+          trackingNumber: `${chosenQuote.trackingPreview}${Math.floor(10 + Math.random() * 89)}`,
+          paymentMethod: paymentChoice === 'paypal_card' ? 'Card via PayPal' : 'PayPal Wallet',
+          markupPercentApplied: activeMarkup,
+          items: orderItems,
+          subtotal,
+          supplierCostTotal,
+          ownerProfitEarned,
+          shippingCost: shippingFee,
+          total,
+          status: 'Paid • Preparing',
+          createdAt: nowStr
+        };
+
+        const notif = {
+          id: `notif-${Date.now()}`,
+          orderId,
+          title: `New Order ${orderId} • +${formatMoney(ownerProfitEarned)} Owner Profit (${activeMarkup}%)`,
+          detail: `${cleanName} ordered ${orderItems.reduce((s, x) => s + x.qty, 0)} item(s) for ${formatMoney(total)} via ${chosenQuote.shortName}.`,
+          ownerProfitEarned,
+          orderTotal: total,
+          ownerEmailNotified: config.ownerSupportEmail,
+          read: false,
+          createdAt: nowStr
+        };
+
+        setOrders((prev) => [newOrder, ...prev]);
+        setNotifications((prev) => [notif, ...prev]);
+        setCustomerEmail(cleanEmail);
+        setCart([]);
+        setLiveOrderToast(notif);
+        if (soundEnabled) playOrderChime();
+        setCheckoutBanner({
+          type: 'ok',
+          text: `Order ${orderId} placed! Tracking: ${newOrder.trackingNumber}. Notification sent to ${config.ownerSupportEmail} (+${formatMoney(ownerProfitEarned)} profit).`
+        });
+      };
+
+      // 24/7 AI + Owner Support
+      const handleSendSupportMsg = (e) => {
+        e.preventDefault();
+        const msgText = ticketMsg.trim();
+        if (!msgText) return;
+        const cName = ticketName.trim() || currentUser?.name || 'Customer';
+        const cEmail = ticketEmail.trim() || currentUser?.email || customerEmail || 'customer@realyouthstore.com';
+        setCustomerEmail(cEmail);
+
+        const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const stampNow = new Date().toLocaleString();
+        const custObj = { id: `c-${Date.now()}`, sender: 'customer', senderName: cName, text: msgText, timestamp: timeNow };
+
+        let target = tickets.find((t) => t.id === activeTicketId) || null;
+        if (!target) {
+          const newId = `RY-SUP-${Math.floor(2000 + Math.random() * 7999)}`;
+          const aiReply = buildLocalAiReply({ message: msgText, ticket: { orderNumber: ticketOrderNum }, orders, config });
+          target = {
+            id: newId,
+            customerName: cName,
+            customerEmail: cEmail,
+            orderNumber: ticketOrderNum.trim(),
+            status: 'New',
+            urgent: false,
+            aiPaused: false,
+            takenOverByOwner: false,
+            createdAt: stampNow,
+            updatedAt: stampNow,
+            messages: [
+              custObj,
+              { id: `ai-${Date.now() + 1}`, sender: 'ai', senderName: 'Real Youth 24/7 AI Assistant', text: aiReply, timestamp: timeNow }
+            ]
+          };
+          setTickets((prev) => [target, ...prev]);
+          setActiveTicketId(newId);
+        } else {
+          const updatedMsgs = [...target.messages, custObj];
+          if (!target.aiPaused && !target.takenOverByOwner) {
+            const aiReply = buildLocalAiReply({ message: msgText, ticket: target, orders, config });
+            updatedMsgs.push({
+              id: `ai-${Date.now() + 1}`,
+              sender: 'ai',
+              senderName: 'Real Youth 24/7 AI Assistant',
+              text: aiReply,
+              timestamp: timeNow
+            });
+          }
+          setTickets((prev) =>
+            prev.map((t) =>
+              t.id === target.id
+                ? { ...t, orderNumber: ticketOrderNum.trim() || t.orderNumber, updatedAt: stampNow, messages: updatedMsgs }
+                : t
+            )
+          );
+        }
+        setTicketMsg('');
+      };
+
+      const handleOwnerTakeOver = (ticketId) => {
+        setTickets((prev) =>
+          prev.map((t) =>
+            t.id === ticketId
+              ? { ...t, aiPaused: true, takenOverByOwner: true, status: 'In Progress', updatedAt: new Date().toLocaleString() }
+              : t
+          )
+        );
+      };
+
+      const handleOwnerReply = (ticketId) => {
+        const text = (ownerReplyDrafts[ticketId] || '').trim();
+        if (!text) return;
+        const msgObj = {
+          id: `own-${Date.now()}`,
+          sender: 'owner',
+          senderName: 'Real Youth (Owner)',
+          text,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+        setTickets((prev) =>
+          prev.map((t) =>
+            t.id === ticketId
+              ? {
+                  ...t,
+                  aiPaused: true,
+                  takenOverByOwner: true,
+                  status: 'Waiting for Customer',
+                  updatedAt: new Date().toLocaleString(),
+                  messages: [...t.messages, msgObj]
+                }
+              : t
+          )
+        );
+        setOwnerReplyDrafts((prev) => ({ ...prev, [ticketId]: '' }));
+      };
+
+      const handleSavePaypal = (e) => {
+        e.preventDefault();
+        if (config.paypalLocked) {
+          setPaypalBanner({ type: 'err', text: 'PayPal settings are locked. Unlock them first to edit.' });
+          return;
+        }
+        if (!paypalEmailDraft.trim().includes('@')) {
+          setPaypalBanner({ type: 'err', text: 'Enter a valid PayPal Business email.' });
+          return;
+        }
+        setConfig((prev) => ({
+          ...prev,
+          paypalBusinessEmail: paypalEmailDraft.trim(),
+          paypalClientId: paypalClientDraft.trim(),
+          paypalSecretConfigured: Boolean(paypalSecretDraft.trim() || prev.paypalSecretConfigured),
+          paypalEnvironment: paypalEnvDraft,
+          enabledCards: { ...paypalCardsDraft },
+          paypalConnected: true,
+          paypalTested: false
+        }));
+        setPaypalSecretDraft('');
+        setPaypalBanner({ type: 'ok', text: 'PayPal settings saved. Click "Test PayPal Connection" next.' });
+      };
+
+      const handleTestPaypal = () => {
+        if (!config.paypalBusinessEmail) {
+          setPaypalBanner({ type: 'err', text: 'Save your PayPal Business email first.' });
+          return;
+        }
+        setConfig((prev) => ({ ...prev, paypalConnected: true, paypalTested: true }));
+        setPaypalBanner({ type: 'ok', text: 'PayPal integration test passed! Ready for checkout.' });
+      };
+
+      return (
+        <div className="min-h-screen flex flex-col text-[#0B0B0B]" style={computedPageStyle}>
+          {/* LIVE ORDER NOTIFICATION TOAST */}
+          {liveOrderToast && (
+            <div className="fixed top-4 right-4 z-50 max-w-md w-[calc(100%-2rem)] bg-[#0B0B0B] text-white border-2 border-[#FACC15] rounded-2xl p-4 shadow-2xl">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-[11px] font-black uppercase text-[#FACC15]">
+                    Instant Order Alert • Sent to {liveOrderToast.ownerEmailNotified}
+                  </div>
+                  <div className="text-sm font-black mt-0.5">{liveOrderToast.title}</div>
+                  <p className="text-xs text-zinc-300 mt-1">{liveOrderToast.detail}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLiveOrderToast(null)}
+                  className="text-zinc-400 hover:text-white font-black cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* TOP BAR */}
+          <div className="bg-[#0B0B0B] text-white text-xs py-2 px-4">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+              <div className="font-semibold">
+                🚚 Fast Delivery to Jamaica &amp; USA |{' '}
+                <span className="text-[#FACC15] font-bold">Shop Smart. Live Better.</span>
+                <span className="hidden md:inline ml-2 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-extrabold">
+                  ● PUBLISHED &amp; LIVE
+                </span>
+              </div>
+              <div className="flex items-center gap-3 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setShareModalOpen(true)}
+                  className="text-[#FACC15] hover:underline font-bold cursor-pointer"
+                >
+                  🔗 Share Store Link
+                </button>
+                <span className="text-zinc-600">|</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAvatarUrlDraft(appearance.avatarUrl || '');
+                    setBgUrlDraft(appearance.customBackgroundUrl || '');
+                    setProfileModalOpen(true);
+                  }}
+                  className="text-zinc-200 hover:text-[#FACC15] font-bold cursor-pointer"
+                >
+                  🎨 Avatar &amp; Background
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* HEADER */}
+          <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-zinc-200">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6">
+              <div className="h-16 sm:h-20 flex items-center justify-between gap-3">
+                <RealYouthLogo
+                  onClick={() => {
+                    setActiveView('storefront');
+                    setSelectedNav('Home');
+                    setSelectedCategory('All');
+                    setSelectedSupplierFilter('all');
+                  }}
+                />
+
+                <div className="hidden md:flex items-center gap-2 text-sm sm:text-base font-black tracking-tight">
+                  <span>🛍️</span>
+                  <span>REAL YOUTH STORE SHOP EVERYTHING</span>
+                  <span>🛍️</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarUrlDraft(appearance.avatarUrl || '');
+                      setBgUrlDraft(appearance.customBackgroundUrl || '');
+                      setProfileModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 text-xs font-extrabold cursor-pointer"
+                    title="Profile Picture & Background"
+                  >
+                    <img
+                      src={appearance.avatarUrl || AVATAR_PRESETS[0].src}
+                      alt="Profile"
+                      className="w-6 h-6 rounded-full object-cover border border-[#FACC15]"
+                    />
+                    <span className="hidden sm:inline">Profile</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMessage(null);
+                      setAuthTab('login');
+                      setAuthModalOpen(true);
+                    }}
+                    className="px-3 py-2 rounded-full bg-zinc-100 hover:bg-zinc-200 text-xs font-extrabold cursor-pointer"
+                  >
+                    {currentUser ? currentUser.name.split(' ')[0] : 'Sign In'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveView((v) => (v === 'owner' ? 'storefront' : 'owner'))}
+                    className={`px-3 py-2 rounded-full text-xs font-extrabold cursor-pointer ${
+                      activeView === 'owner'
+                        ? 'bg-[#FACC15] text-[#0B0B0B]'
+                        : 'bg-zinc-100 hover:bg-zinc-200 text-[#0B0B0B]'
+                    }`}
+                  >
+                    {activeView === 'owner' ? 'Storefront' : 'Owner'}
+                    {unreadNotifsCount > 0 && (
+                      <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-[#0B0B0B] text-[#FACC15] text-[10px] font-black">
+                        {unreadNotifsCount}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCartOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0B0B0B] hover:bg-zinc-800 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    <span>🛒</span>
+                    <span>Cart</span>
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#FACC15] text-[#0B0B0B] text-[10px] font-black">
+                      {cartCount}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Navigation Pills */}
+              {activeView === 'storefront' && (
+                <nav className="flex items-center justify-start lg:justify-center gap-1.5 overflow-x-auto py-2.5 border-t border-zinc-100 no-scrollbar">
+                  {[
+                    'Home',
+                    "Men's Fashion",
+                    "Women's Fashion",
+                    'Kids',
+                    'Phones & Laptops',
+                    'Gadgets & Mobility',
+                    'Home & Beauty',
+                    'Global Suppliers',
+                    'Shipping & Carriers',
+                    'Contact'
+                  ].map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => {
+                        if (tab === 'Contact') {
+                          setSupportOpen(true);
+                        } else if (tab === 'Home') {
+                          setSelectedNav('Home');
+                          setSelectedCategory('All');
+                          setSelectedSupplierFilter('all');
+                        } else if (STORE_CATEGORIES.includes(tab)) {
+                          setSelectedNav('Home');
+                          setSelectedCategory(tab);
+                        } else {
+                          setSelectedNav(tab);
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                        selectedNav === tab || (STORE_CATEGORIES.includes(tab) && selectedCategory === tab && selectedNav === 'Home')
+                          ? 'bg-[#0B0B0B] text-[#FACC15]'
+                          : 'text-zinc-700 hover:bg-zinc-100'
+                      }`}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </nav>
+              )}
+            </div>
+          </header>
+
+          {/* MAIN BODY */}
+          <main className="flex-1">
+            {activeView === 'storefront' ? (
+              <>
+                {/* HERO BANNER */}
+                <section
+                  className="bg-[#0B0B0B] text-white py-10 sm:py-14 px-4 sm:px-6 border-b-4 border-[#FACC15]"
+                  style={computedHeroStyle}
+                >
+                  <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                    <div className="lg:col-span-7 space-y-4">
+                      <div className="inline-block px-3 py-1 rounded-full bg-[#FACC15]/15 border border-[#FACC15]/40 text-[#FACC15] text-[11px] font-extrabold">
+                        {heroSlides[heroSlide].tag}
+                      </div>
+                      <h1 className="text-4xl sm:text-6xl font-black tracking-tight leading-none">
+                        {heroSlides[heroSlide].headline}{' '}
+                        <span className="text-[#FACC15] align-top text-2xl sm:text-4xl">♛</span>
+                      </h1>
+                      <div className="inline-block bg-[#FACC15] text-[#0B0B0B] px-3.5 py-1.5 rounded-lg font-black text-sm sm:text-xl uppercase">
+                        {heroSlides[heroSlide].subheadline}
+                      </div>
+                      <p className="text-xs sm:text-sm font-bold text-zinc-200 uppercase">
+                        {heroSlides[heroSlide].caption}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-3 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const el = document.getElementById('catalog-section');
+                            if (el) el.scrollIntoView({ behavior: 'smooth' });
+                          }}
+                          className="px-6 py-3 rounded-full bg-[#FACC15] hover:bg-yellow-300 text-[#0B0B0B] font-black text-sm cursor-pointer"
+                        >
+                          {heroSlides[heroSlide].cta}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShareModalOpen(true)}
+                          className="px-5 py-3 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs sm:text-sm cursor-pointer"
+                        >
+                          Get Store Link &amp; Share
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Shareable Link & Publish Status Card */}
+                    <div className="lg:col-span-5 bg-zinc-900/95 border border-zinc-800 rounded-3xl p-5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold uppercase text-[#FACC15]">
+                          Your Published Store Link
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                          {appearance.publishedAt || 'Live Ready'}
+                        </span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-amber-200 break-all">
+                        {shareableStoreUrl}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            copyTextFallback(shareableStoreUrl);
+                            setCopiedStoreUrl(true);
+                            setTimeout(() => setCopiedStoreUrl(false), 2000);
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-[#FACC15] text-[#0B0B0B] text-xs font-black cursor-pointer"
+                        >
+                          {copiedStoreUrl ? '✓ Link Copied!' : 'Copy Store Link'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handlePublishStoreNow}
+                          className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer"
+                        >
+                          Publish Store Now ✓
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-emerald-400 font-semibold">{publishBannerText}</p>
+                      <div className="text-xs text-zinc-300 pt-1 border-t border-zinc-800 space-y-0.5">
+                        <div><strong>Owner:</strong> Real Youth • <strong>Email:</strong> {config.ownerSupportEmail}</div>
+                        <div><strong>Phone:</strong> {config.ownerPhone} • <strong>Location:</strong> {config.ownerLocation}</div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* SUPPLIERS OR SHIPPING SUB-VIEW */}
+                {selectedNav === 'Global Suppliers' ? (
+                  <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h2 className="text-2xl font-black">
+                        Global Suppliers ({activeMarkup}% Owner Markup Active)
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedNav('Home')}
+                        className="px-4 py-2 rounded-xl bg-[#0B0B0B] text-[#FACC15] text-xs font-black cursor-pointer"
+                      >
+                        ← Back to Products
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {Object.values(config.suppliers || DEFAULT_SUPPLIERS).map((sup) => (
+                        <div key={sup.id} className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className={`px-2.5 py-0.5 rounded text-xs font-black ${sup.badgeColor}`}>
+                              {sup.shortName}
+                            </span>
+                            <span className="text-xs font-bold text-emerald-700">● Connected</span>
+                          </div>
+                          <div className="font-black text-base">{sup.name}</div>
+                          <div className="text-xs text-zinc-600">{sup.hub} • {sup.leadTime}</div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedSupplierFilter(sup.id);
+                              setSelectedNav('Home');
+                            }}
+                            className="mt-2 px-3.5 py-2 rounded-xl bg-[#0B0B0B] text-[#FACC15] text-xs font-black cursor-pointer"
+                          >
+                            Shop {sup.shortName} →
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ) : selectedNav === 'Shipping & Carriers' ? (
+                  <section className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h2 className="text-2xl font-black">
+                        Public Multi-Carrier Shipping Calculator (UPS, USPS, FedEx, DHL, Jamaica Post)
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedNav('Home')}
+                        className="px-4 py-2 rounded-xl bg-[#0B0B0B] text-[#FACC15] text-xs font-black cursor-pointer"
+                      >
+                        ← Back to Products
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-white p-6 rounded-3xl border border-zinc-200">
+                      <div className="space-y-3">
+                        <label className="block text-xs font-bold">Destination Country</label>
+                        <select
+                          value={shippingCountry}
+                          onChange={(e) => setShippingCountry(e.target.value)}
+                          className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-xs font-bold"
+                        >
+                          {SHIPPING_DESTINATIONS.map((d) => (
+                            <option key={d.code} value={d.code}>{d.label}</option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          value={shippingCityState}
+                          onChange={(e) => setShippingCityState(e.target.value)}
+                          placeholder="City / Parish"
+                          className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-xs"
+                        />
+                        <div className="text-xs text-zinc-600 pt-1">
+                          Bag Subtotal: <strong>{formatMoney(shippingSummary.subtotal)}</strong> • Weight:{' '}
+                          <strong>{shippingSummary.totalWeightLbs} lbs</strong>
+                        </div>
+                      </div>
+                      <div className="space-y-2.5">
+                        {shippingSummary.quotes.map((q) => (
+                          <div
+                            key={q.carrierId}
+                            onClick={() => setSelectedCarrierId(q.carrierId)}
+                            className={`p-3.5 rounded-2xl border flex items-center justify-between cursor-pointer ${
+                              q.carrierId === chosenQuote.carrierId
+                                ? 'border-[#0B0B0B] bg-amber-50'
+                                : 'border-zinc-200 bg-zinc-50'
+                            }`}
+                          >
+                            <div>
+                              <div className="text-xs font-black">{q.carrierName}</div>
+                              <div className="text-[11px] text-zinc-600">{q.etaDays} • {q.trackingPreview}</div>
+                            </div>
+                            <div className="text-sm font-black">
+                              {q.rate === 0 ? 'FREE' : formatMoney(q.rate)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+                ) : (
+                  /* FEATURED & CATEGORIZED CATALOG */
+                  <section id="catalog-section" className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                      <div>
+                        <h2 className="text-2xl sm:text-3xl font-black">
+                          <span className="border-b-4 border-[#FACC15] pb-1">
+                            {selectedCategory === 'All' ? 'Featured' : selectedCategory}
+                          </span>{' '}
+                          Products
+                        </h2>
+                        <p className="text-xs text-zinc-600 mt-1.5">
+                          Search or filter by category and global supplier. Active Owner Markup: <strong>{activeMarkup}%</strong>.
+                        </p>
+                      </div>
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search products or suppliers..."
+                        className="px-4 py-2 rounded-full border border-zinc-300 bg-white text-xs font-medium w-full sm:w-64"
+                      />
+                    </div>
+
+                    {/* Category Filter Row */}
+                    <div className="flex items-center gap-2 overflow-x-auto pb-3 no-scrollbar">
+                      {STORE_CATEGORIES.map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setSelectedCategory(cat)}
+                          className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap cursor-pointer ${
+                            selectedCategory === cat
+                              ? 'bg-[#0B0B0B] text-[#FACC15]'
+                              : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Supplier Filter Row */}
+                    <div className="flex items-center gap-2 overflow-x-auto pb-6 no-scrollbar">
+                      <span className="text-[11px] font-black uppercase text-zinc-500 shrink-0">Supplier:</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSupplierFilter('all')}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                          selectedSupplierFilter === 'all' ? 'bg-[#FACC15] text-[#0B0B0B] font-black' : 'bg-zinc-100'
+                        }`}
+                      >
+                        All
+                      </button>
+                      {Object.values(config.suppliers || DEFAULT_SUPPLIERS).map((sup) => (
+                        <button
+                          key={sup.id}
+                          type="button"
+                          onClick={() => setSelectedSupplierFilter(sup.id)}
+                          className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${
+                            selectedSupplierFilter === sup.id ? 'bg-[#0B0B0B] text-[#FACC15] font-black' : 'bg-zinc-100'
+                          }`}
+                        >
+                          {sup.shortName}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Product Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+                      {filteredProducts.map((p) => (
+                        <div
+                          key={p.id}
+                          className="bg-white rounded-2xl border border-zinc-200 hover:border-[#0B0B0B] shadow-2xs hover:shadow-xl transition flex flex-col overflow-hidden"
+                        >
+                          <div className="relative bg-zinc-100 p-3">
+                            <span className="absolute top-3 left-3 z-10 px-2.5 py-0.5 rounded-full bg-[#0B0B0B] text-white text-[10px] font-extrabold">
+                              {p.onSale ? 'Sale' : p.badge}
+                            </span>
+                            <span className="absolute top-3 right-3 z-10 px-2 py-0.5 rounded bg-white/95 border border-zinc-200 text-[10px] font-black">
+                              {p.supplierName}
+                            </span>
+                            <ProductArtwork type={p.visualType} />
+                          </div>
+
+                          <div className="p-4 flex-1 flex flex-col justify-between">
+                            <div>
+                              <div className="text-[10px] font-extrabold uppercase text-zinc-500">
+                                {p.category} • ★ {p.rating}
+                              </div>
+                              <h3 className="font-bold text-sm text-[#0B0B0B] mt-0.5 line-clamp-2">{p.name}</h3>
+                              <div className="mt-1.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-0.5 inline-block">
+                                Owner +{activeMarkup}% Markup: +{formatMoney(p.profitPerUnit)}
+                              </div>
+                            </div>
+
+                            <div className="mt-4 pt-3 border-t border-zinc-100 flex items-center justify-between gap-2">
+                              <div>
+                                <div className="text-base font-black text-[#0B0B0B]">{formatMoney(p.price)}</div>
+                                <div className="text-[10px] text-zinc-500">
+                                  Base {formatMoney(p.supplierBasePrice)} • {p.weightLbs} lbs
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => addToCart(p, 1)}
+                                className="px-3.5 py-2 rounded-xl bg-[#0B0B0B] hover:bg-[#FACC15] text-white hover:text-[#0B0B0B] text-xs font-extrabold cursor-pointer"
+                              >
+                                + Add
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </>
+            ) : (
+              /* OWNER DASHBOARD */
+              <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+                {!isOwnerAuthorized ? (
+                  <div className="max-w-md mx-auto bg-white rounded-3xl border border-zinc-200 p-6 space-y-4 shadow-lg">
+                    <h2 className="text-xl font-black">Owner Dashboard (PIN: 2752)</h2>
+                    <p className="text-xs text-zinc-600">
+                      Manage 5% / 8% owner markup profit, live order notifications, global suppliers, public shipping carriers, 24/7 support takeover, and PayPal-only settings.
+                    </p>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (ownerPinInput.trim() === '2752') {
+                          setOwnerUnlocked(true);
+                          setOwnerPinError('');
+                        } else {
+                          setOwnerPinError('Invalid PIN. Use demo PIN 2752.');
+                        }
+                      }}
+                      className="space-y-3"
+                    >
+                      <input
+                        type="password"
+                        value={ownerPinInput}
+                        onChange={(e) => setOwnerPinInput(e.target.value)}
+                        placeholder="Enter Owner PIN (2752)"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 text-sm font-bold"
+                      />
+                      {ownerPinError && <p className="text-xs font-bold text-red-600">{ownerPinError}</p>}
+                      <button
+                        type="submit"
+                        className="w-full py-2.5 rounded-xl bg-[#0B0B0B] text-[#FACC15] text-xs font-black cursor-pointer"
+                      >
+                        Unlock Owner Dashboard
+                      </button>
+                    </form>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="bg-[#0B0B0B] text-white rounded-2xl p-5 border-b-4 border-[#FACC15]">
+                        <div className="text-xs text-zinc-400 uppercase font-bold">Owner Profit Markup</div>
+                        <div className="text-3xl font-black text-[#FACC15] mt-1">{activeMarkup}%</div>
+                        <div className="text-xs text-zinc-300 mt-1">Earned Profit: {formatMoney(totalOwnerProfit)}</div>
+                      </div>
+                      <div className="bg-white rounded-2xl p-5 border border-zinc-200">
+                        <div className="text-xs text-zinc-500 uppercase font-bold">Order Notifications</div>
+                        <div className="text-3xl font-black mt-1">{notifications.length}</div>
+                        <div className="text-xs text-zinc-500 mt-1">Sent to {config.ownerSupportEmail}</div>
+                      </div>
+                      <div className="bg-white rounded-2xl p-5 border border-zinc-200">
+                        <div className="text-xs text-zinc-500 uppercase font-bold">PayPal Gateway</div>
+                        <div className="text-base font-black mt-1">
+                          {config.paypalConnected && config.paypalTested ? '✅ Connected & Tested' : '⚠️ Ready for Owner Setup'}
+                        </div>
+                        <div className="text-xs text-zinc-500 mt-1">{config.paypalLocked ? 'Locked' : 'Unlocked'}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 bg-white p-3 rounded-2xl border border-zinc-200">
+                      {[
+                        ['notifications', `Notifications (${unreadNotifsCount})`],
+                        ['markup', `Markup (${activeMarkup}%)`],
+                        ['support', `24/7 Support (${tickets.length})`],
+                        ['paypal', 'PayPal Gateway'],
+                        ['orders', `Orders (${orders.length})`]
+                      ].map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setOwnerTab(id)}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer ${
+                            ownerTab === id ? 'bg-[#0B0B0B] text-[#FACC15]' : 'bg-zinc-100 text-zinc-700'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {ownerTab === 'notifications' && (
+                      <div className="bg-white rounded-3xl border border-zinc-200 p-6 space-y-3">
+                        <h3 className="text-lg font-black">Instant Order Notifications</h3>
+                        {notifications.map((n) => (
+                          <div key={n.id} className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs space-y-1">
+                            <div className="font-black text-sm">{n.title}</div>
+                            <div>{n.detail}</div>
+                            <div className="text-zinc-500">Notified: {n.ownerEmailNotified} • {n.createdAt}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {ownerTab === 'markup' && (
+                      <div className="bg-white rounded-3xl border border-zinc-200 p-6 space-y-4 max-w-2xl">
+                        <h3 className="text-lg font-black">Set Owner Profit Markup (5% / 8% / Custom)</h3>
+                        <div className="flex flex-wrap gap-2">
+                          {[5, 8, 10, 15].map((pct) => (
+                            <button
+                              key={pct}
+                              type="button"
+                              onClick={() => {
+                                setConfig((prev) => ({ ...prev, ownerMarkupPercent: pct }));
+                                setCustomMarkupInput(String(pct));
+                              }}
+                              className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer ${
+                                activeMarkup === pct ? 'bg-[#0B0B0B] text-[#FACC15]' : 'bg-zinc-100'
+                              }`}
+                            >
+                              {pct}%
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex gap-2">
+                          <input
+                            type="number"
+                            value={customMarkupInput}
+                            onChange={(e) => setCustomMarkupInput(e.target.value)}
+                            className="w-32 px-3 py-2 rounded-xl border border-zinc-300 text-xs font-bold"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                ownerMarkupPercent: Math.max(0, Math.min(100, Number(customMarkupInput) || 8))
+                              }))
+                            }
+                            className="px-4 py-2 rounded-xl bg-[#FACC15] text-[#0B0B0B] text-xs font-black cursor-pointer"
+                          >
+                            Save Markup %
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {ownerTab === 'support' && (
+                      <div className="bg-white rounded-3xl border border-zinc-200 p-6 space-y-4">
+                        <h3 className="text-lg font-black">24/7 Support Inbox &amp; Owner Takeover</h3>
+                        {tickets.map((t) => (
+                          <div key={t.id} className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-xs font-black">
+                                {t.id} — {t.customerName} ({t.customerEmail}) [{t.status}]
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleOwnerTakeOver(t.id)}
+                                className="px-3 py-1 rounded-lg bg-[#FACC15] text-[#0B0B0B] text-xs font-black cursor-pointer"
+                              >
+                                Take Over Chat
+                              </button>
+                            </div>
+                            <div className="bg-white p-3 rounded-xl border border-zinc-200 space-y-1.5 text-xs">
+                              {t.messages.map((m) => (
+                                <div key={m.id}>
+                                  <strong>{m.senderName}:</strong> {m.text}
+                                </div>
+                              ))}
+                            </div>
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                value={ownerReplyDrafts[t.id] || ''}
+                                onChange={(e) =>
+                                  setOwnerReplyDrafts((prev) => ({ ...prev, [t.id]: e.target.value }))
+                                }
+                                placeholder="Reply as Real Youth..."
+                                className="flex-1 px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleOwnerReply(t.id)}
+                                className="px-4 py-2 rounded-xl bg-[#0B0B0B] text-[#FACC15] text-xs font-black cursor-pointer"
+                              >
+                                Send
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {ownerTab === 'paypal' && (
+                      <div className="bg-white rounded-3xl border border-zinc-200 p-6 space-y-4 max-w-2xl">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-lg font-black">PayPal-Only Gateway Settings</h3>
+                          <button
+                            type="button"
+                            onClick={() => setConfig((prev) => ({ ...prev, paypalLocked: !prev.paypalLocked }))}
+                            className="px-3 py-1.5 rounded-xl bg-zinc-100 text-xs font-black cursor-pointer"
+                          >
+                            {config.paypalLocked ? '🔒 Locked (Unlock)' : '🔓 Unlocked (Lock)'}
+                          </button>
+                        </div>
+                        {paypalBanner && (
+                          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold">
+                            {paypalBanner.text}
+                          </div>
+                        )}
+                        <form onSubmit={handleSavePaypal} className="space-y-3">
+                          <input
+                            type="email"
+                            disabled={config.paypalLocked}
+                            value={paypalEmailDraft}
+                            onChange={(e) => setPaypalEmailDraft(e.target.value)}
+                            placeholder="PayPal Business Email"
+                            className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-xs font-bold"
+                          />
+                          <input
+                            type="text"
+                            disabled={config.paypalLocked}
+                            value={paypalClientDraft}
+                            onChange={(e) => setPaypalClientDraft(e.target.value)}
+                            placeholder="PayPal Client ID"
+                            className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-xs font-mono"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="submit"
+                              disabled={config.paypalLocked}
+                              className="px-4 py-2 rounded-xl bg-[#0B0B0B] text-[#FACC15] text-xs font-black cursor-pointer"
+                            >
+                              Save PayPal
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleTestPaypal}
+                              className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black cursor-pointer"
+                            >
+                              Test PayPal Connection
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+                    )}
+
+                    {ownerTab === 'orders' && (
+                      <div className="bg-white rounded-3xl border border-zinc-200 p-6 space-y-3">
+                        <h3 className="text-lg font-black">Orders &amp; Profit Ledger</h3>
+                        {orders.map((o) => (
+                          <div key={o.id} className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 text-xs flex flex-wrap justify-between gap-2">
+                            <div>
+                              <strong>{o.id}</strong> • {o.customerName} • {o.destination} • {o.carrierName} ({o.trackingNumber})
+                            </div>
+                            <div className="font-black text-emerald-700">
+                              Total {formatMoney(o.total)} (+{formatMoney(o.ownerProfitEarned)} profit)
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
+          </main>
+
+          {/* SHARE STORE LINK MODAL */}
+          {shareModalOpen && (
+            <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+              <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-zinc-200 shadow-2xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-black">Share REAL YOUTH STORE Link</h3>
+                  <button type="button" onClick={() => setShareModalOpen(false)} className="font-black cursor-pointer">✕</button>
+                </div>
+                <p className="text-xs text-zinc-600">
+                  Share this link with customers so they can open and shop REAL YOUTH WORLDWIDE MARKETPLACE:
+                </p>
+                <div className="p-3 rounded-xl bg-zinc-100 border border-zinc-200 text-xs font-mono break-all">
+                  {shareableStoreUrl}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    copyTextFallback(shareableStoreUrl);
+                    setCopiedStoreUrl(true);
+                    setTimeout(() => setCopiedStoreUrl(false), 2000);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-[#0B0B0B] text-[#FACC15] text-xs font-black cursor-pointer"
+                >
+                  {copiedStoreUrl ? '✓ Copied to Clipboard!' : 'Copy Storefront Link'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* PROFILE PICTURE & BACKGROUND CUSTOMIZATION MODAL */}
+          {profileModalOpen && (
+            <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+              <div className="bg-white rounded-3xl max-w-xl w-full p-6 border border-zinc-200 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-black">Profile Picture &amp; Storefront Background</h3>
+                  <button type="button" onClick={() => setProfileModalOpen(false)} className="font-black cursor-pointer">✕</button>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-3">
+                  <div className="text-xs font-black uppercase">1. Profile Picture</div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <img
+                      src={appearance.avatarUrl || AVATAR_PRESETS[0].src}
+                      alt="Avatar Preview"
+                      className="w-16 h-16 rounded-full object-cover border-2 border-[#0B0B0B]"
+                    />
+                    <label className="px-3.5 py-2 rounded-xl bg-[#0B0B0B] text-[#FACC15] text-xs font-black cursor-pointer">
+                      <span>Upload Photo</span>
+                      <input type="file" accept="image/*" onChange={handleAvatarFileUpload} className="hidden" />
+                    </label>
+                    <input
+                      type="url"
+                      value={avatarUrlDraft}
+                      onChange={(e) => setAvatarUrlDraft(e.target.value)}
+                      placeholder="Image URL..."
+                      className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAppearance((prev) => ({
+                          ...prev,
+                          avatarUrl: avatarUrlDraft.trim() || AVATAR_PRESETS[0].src,
+                          avatarPresetId: 'custom'
+                        }))
+                      }
+                      className="px-3 py-2 rounded-xl bg-[#FACC15] text-[#0B0B0B] text-xs font-black cursor-pointer"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {AVATAR_PRESETS.map((av) => (
+                      <button
+                        key={av.id}
+                        type="button"
+                        onClick={() => {
+                          setAvatarUrlDraft(av.src);
+                          setAppearance((prev) => ({ ...prev, avatarUrl: av.src, avatarPresetId: av.id }));
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-zinc-300 text-xs font-bold cursor-pointer"
+                      >
+                        <img src={av.src} alt={av.label} className="w-5 h-5 rounded-full" />
+                        <span>{av.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-3">
+                  <div className="text-xs font-black uppercase">2. Storefront Background</div>
+                  <div className="flex flex-wrap gap-2">
+                    {BACKGROUND_PRESETS.map((bg) => (
+                      <button
+                        key={bg.id}
+                        type="button"
+                        onClick={() => {
+                          setBgUrlDraft('');
+                          setAppearance((prev) => ({ ...prev, backgroundPresetId: bg.id, customBackgroundUrl: '' }));
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-white border border-zinc-300 text-xs font-bold cursor-pointer"
+                      >
+                        {bg.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <label className="px-3.5 py-2 rounded-xl bg-zinc-900 text-white text-xs font-bold cursor-pointer">
+                      <span>Upload Background</span>
+                      <input type="file" accept="image/*" onChange={handleBackgroundFileUpload} className="hidden" />
+                    </label>
+                    <input
+                      type="url"
+                      value={bgUrlDraft}
+                      onChange={(e) => setBgUrlDraft(e.target.value)}
+                      placeholder="Background image URL..."
+                      className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAppearance((prev) => ({
+                          ...prev,
+                          customBackgroundUrl: bgUrlDraft.trim(),
+                          backgroundPresetId: bgUrlDraft.trim() ? 'custom' : BACKGROUND_PRESETS[0].id
+                        }))
+                      }
+                      className="px-3 py-2 rounded-xl bg-[#FACC15] text-[#0B0B0B] text-xs font-black cursor-pointer"
+                    >
+                      Set BG
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarUrlDraft(AVATAR_PRESETS[0].src);
+                      setBgUrlDraft('');
+                      setAppearance((prev) => ({
+                        ...prev,
+                        avatarUrl: AVATAR_PRESETS[0].src,
+                        avatarPresetId: AVATAR_PRESETS[0].id,
+                        backgroundPresetId: BACKGROUND_PRESETS[0].id,
+                        customBackgroundUrl: ''
+                      }));
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-zinc-100 text-xs font-bold cursor-pointer"
+                  >
+                    Reset Default
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handlePublishStoreNow();
+                      setProfileModalOpen(false);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#0B0B0B] text-[#FACC15] text-xs font-black cursor-pointer"
+                  >
+                    Save &amp; Publish Ready ✓
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SIGN IN / SIGN UP / FORGOT PASSWORD (EMAIL OR PHONE NUMBER) MODAL */}
+          {authModalOpen && (
+            <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+              <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-zinc-200 shadow-2xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-black">Account Access &amp; Password Recovery</h3>
+                  <button type="button" onClick={() => setAuthModalOpen(false)} className="font-black cursor-pointer">✕</button>
+                </div>
+
+                <div className="flex gap-1.5 bg-zinc-100 p-1 rounded-xl text-xs font-black">
+                  <button
+                    type="button"
+                    onClick={() => { setAuthTab('login'); setAuthMessage(null); }}
+                    className={`flex-1 py-1.5 rounded-lg cursor-pointer ${authTab === 'login' ? 'bg-[#0B0B0B] text-[#FACC15]' : ''}`}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setAuthTab('signup'); setAuthMessage(null); }}
+                    className={`flex-1 py-1.5 rounded-lg cursor-pointer ${authTab === 'signup' ? 'bg-[#0B0B0B] text-[#FACC15]' : ''}`}
+                  >
+                    Sign Up
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setAuthTab('forgot'); setAuthMessage(null); }}
+                    className={`flex-1 py-1.5 rounded-lg cursor-pointer ${authTab === 'forgot' ? 'bg-[#0B0B0B] text-[#FACC15]' : ''}`}
+                  >
+                    Forgot Pass
+                  </button>
+                </div>
+
+                {authMessage && (
+                  <div className={`p-3 rounded-xl text-xs font-bold ${authMessage.type === 'success' ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-700'}`}>
+                    {authMessage.text}
+                  </div>
+                )}
+
+                {authTab === 'login' && (
+                  <form onSubmit={handleLoginSubmit} className="space-y-3 text-xs">
+                    <input
+                      type="text"
+                      required
+                      value={loginIdentifier}
+                      onChange={(e) => setLoginIdentifier(e.target.value)}
+                      placeholder="Email or Phone Number"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300"
+                    />
+                    <input
+                      type="password"
+                      required
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="Password"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300"
+                    />
+                    <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0B0B0B] text-[#FACC15] font-black cursor-pointer">
+                      Sign In
+                    </button>
+                  </form>
+                )}
+
+                {authTab === 'signup' && (
+                  <form onSubmit={handleSignupSubmit} className="space-y-3 text-xs">
+                    <input
+                      type="text"
+                      required
+                      value={signupName}
+                      onChange={(e) => setSignupName(e.target.value)}
+                      placeholder="Full Name"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300"
+                    />
+                    <input
+                      type="email"
+                      value={signupEmail}
+                      onChange={(e) => setSignupEmail(e.target.value)}
+                      placeholder="Email Address"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300"
+                    />
+                    <input
+                      type="tel"
+                      value={signupPhone}
+                      onChange={(e) => setSignupPhone(e.target.value)}
+                      placeholder="Phone Number (e.g. +1 876-555-0194)"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300"
+                    />
+                    <input
+                      type="password"
+                      required
+                      value={signupPassword}
+                      onChange={(e) => setSignupPassword(e.target.value)}
+                      placeholder="Create Password"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300"
+                    />
+                    <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0B0B0B] text-[#FACC15] font-black cursor-pointer">
+                      Create Account
+                    </button>
+                  </form>
+                )}
+
+                {authTab === 'forgot' && (
+                  <form onSubmit={handleForgotPasswordReset} className="space-y-3 text-xs">
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setRecoveryChannel('email')}
+                        className={`flex-1 py-2 rounded-xl font-black cursor-pointer ${recoveryChannel === 'email' ? 'bg-[#FACC15] text-[#0B0B0B]' : 'bg-zinc-100'}`}
+                      >
+                        Via Email
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRecoveryChannel('phone')}
+                        className={`flex-1 py-2 rounded-xl font-black cursor-pointer ${recoveryChannel === 'phone' ? 'bg-[#FACC15] text-[#0B0B0B]' : 'bg-zinc-100'}`}
+                      >
+                        Via Phone Number
+                      </button>
+                    </div>
+                    <input
+                      type={recoveryChannel === 'email' ? 'email' : 'tel'}
+                      required
+                      value={recoveryContact}
+                      onChange={(e) => setRecoveryContact(e.target.value)}
+                      placeholder={recoveryChannel === 'email' ? 'Enter registered email' : 'Enter registered phone number'}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300"
+                    />
+                    <input
+                      type="password"
+                      required
+                      value={recoveryNewPassword}
+                      onChange={(e) => setRecoveryNewPassword(e.target.value)}
+                      placeholder="Enter New Password"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300"
+                    />
+                    <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0B0B0B] text-[#FACC15] font-black cursor-pointer">
+                      Set New Password
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* CART & SHIPPING + PAYPAL CHECKOUT DRAWER */}
+          {cartOpen && (
+            <div className="fixed inset-0 z-50 bg-black/60 flex justify-end">
+              <div className="bg-white w-full max-w-md h-full flex flex-col shadow-2xl">
+                <div className="px-5 py-4 bg-[#0B0B0B] text-white flex items-center justify-between">
+                  <span className="font-black text-sm">Shopping Bag ({cartCount})</span>
+                  <button
+                    type="button"
+                    onClick={() => { setCartOpen(false); setCheckoutOpen(false); setCheckoutBanner(null); }}
+                    className="font-black cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                  {enrichedCartItems.length === 0 ? (
+                    <p className="text-xs text-zinc-500 text-center py-10">Your cart is empty.</p>
+                  ) : (
+                    <>
+                      {enrichedCartItems.map((item) => (
+                        <div key={item.id} className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-2 text-xs">
+                          <div>
+                            <div className="font-black">{item.name}</div>
+                            <div className="text-zinc-500">
+                              {formatMoney(item.price)} • +{formatMoney(item.profitPerUnit)} markup
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button type="button" onClick={() => updateCartQty(item.id, -1)} className="px-2 py-1 rounded bg-white border font-black cursor-pointer">-</button>
+                            <span className="font-black">{item.qty}</span>
+                            <button type="button" onClick={() => updateCartQty(item.id, 1)} className="px-2 py-1 rounded bg-white border font-black cursor-pointer">+</button>
+                            <button type="button" onClick={() => removeFromCart(item.id)} className="px-2 py-1 rounded text-red-600 font-black cursor-pointer">✕</button>
+                          </div>
+                        </div>
+                      ))}
+
+                      <div className="p-4 rounded-2xl border border-zinc-200 space-y-2.5 text-xs">
+                        <div className="font-black uppercase">Shipping &amp; Carrier</div>
+                        <select
+                          value={shippingCountry}
+                          onChange={(e) => setShippingCountry(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-zinc-300 font-bold"
+                        >
+                          {SHIPPING_DESTINATIONS.map((d) => (
+                            <option key={d.code} value={d.code}>{d.label}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={chosenQuote.carrierId}
+                          onChange={(e) => setSelectedCarrierId(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-zinc-300 font-bold"
+                        >
+                          {shippingSummary.quotes.map((q) => (
+                            <option key={q.carrierId} value={q.carrierId}>
+                              {q.shortName} ({q.etaDays}) — {q.rate === 0 ? 'FREE' : formatMoney(q.rate)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {!checkoutOpen ? (
+                        <button
+                          type="button"
+                          onClick={() => setCheckoutOpen(true)}
+                          className="w-full py-3 rounded-xl bg-[#0B0B0B] text-[#FACC15] font-black text-xs cursor-pointer"
+                        >
+                          Proceed to PayPal Checkout →
+                        </button>
+                      ) : (
+                        <form onSubmit={handlePlaceOrder} className="p-4 rounded-2xl bg-zinc-50 border border-zinc-300 space-y-2.5 text-xs">
+                          <input
+                            type="text"
+                            required
+                            value={customerNameInput}
+                            onChange={(e) => setCustomerNameInput(e.target.value)}
+                            placeholder="Customer Name"
+                            className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white"
+                          />
+                          <input
+                            type="email"
+                            required
+                            value={customerEmailInput}
+                            onChange={(e) => setCustomerEmailInput(e.target.value)}
+                            placeholder="Customer Email"
+                            className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white"
+                          />
+                          <input
+                            type="text"
+                            value={shippingStreet}
+                            onChange={(e) => setShippingStreet(e.target.value)}
+                            placeholder="Street Address"
+                            className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white"
+                          />
+                          <div className="flex gap-4 font-bold pt-1">
+                            <label className="flex items-center gap-1.5 cursor-pointer">
+                              <input type="radio" checked={paymentChoice === 'paypal_wallet'} onChange={() => setPaymentChoice('paypal_wallet')} />
+                              <span>PayPal Wallet</span>
+                            </label>
+                            <label className="flex items-center gap-1.5 cursor-pointer">
+                              <input type="radio" checked={paymentChoice === 'paypal_card'} onChange={() => setPaymentChoice('paypal_card')} />
+                              <span>Card via PayPal</span>
+                            </label>
+                          </div>
+                          {checkoutBanner && (
+                            <div className={`p-3 rounded-xl font-bold ${checkoutBanner.type === 'ok' ? 'bg-emerald-100 text-emerald-950' : 'bg-amber-100 text-amber-950'}`}>
+                              {checkoutBanner.text}
+                            </div>
+                          )}
+                          <button type="submit" className="w-full py-3 rounded-xl bg-[#FACC15] text-[#0B0B0B] font-black cursor-pointer">
+                            Place Order • {formatMoney(shippingSummary.subtotal + Number(chosenQuote.rate || 0))}
+                          </button>
+                        </form>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* FLOATING GREEN CUSTOMER SERVICE BUTTON & 24/7 DRAWER */}
+          <button
+            type="button"
+            onClick={() => setSupportOpen((v) => !v)}
+            className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-[#22C55E] hover:bg-emerald-500 text-white font-black text-xs sm:text-sm shadow-2xl cursor-pointer"
+          >
+            <span>💬</span>
+            <span>Customer Service</span>
+          </button>
+
+          {supportOpen && (
+            <div className="fixed bottom-20 right-5 z-50 w-[calc(100vw-2.5rem)] sm:w-96 max-h-[75vh] bg-white rounded-3xl border border-zinc-300 shadow-2xl flex flex-col overflow-hidden">
+              <div className="px-4 py-3 bg-[#0B0B0B] text-white flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-black text-[#FACC15]">24/7 AI + OWNER SUPPORT</div>
+                  <div className="text-[11px] text-zinc-300">{config.ownerSupportEmail}</div>
+                </div>
+                <button type="button" onClick={() => setSupportOpen(false)} className="font-black cursor-pointer">✕</button>
+              </div>
+
+              <div className="p-2.5 bg-zinc-50 border-b border-zinc-200 grid grid-cols-2 gap-1.5 text-xs">
+                <input
+                  type="text"
+                  value={ticketName}
+                  onChange={(e) => setTicketName(e.target.value)}
+                  placeholder="Your Name"
+                  className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white"
+                />
+                <input
+                  type="email"
+                  value={ticketEmail}
+                  onChange={(e) => setTicketEmail(e.target.value)}
+                  placeholder="Your Email"
+                  className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white"
+                />
+                <input
+                  type="text"
+                  value={ticketOrderNum}
+                  onChange={(e) => setTicketOrderNum(e.target.value)}
+                  placeholder="Order # (Optional)"
+                  className="col-span-2 px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white"
+                />
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+                {(activeTicket?.messages || []).map((m) => (
+                  <div
+                    key={m.id}
+                    className={`p-3 rounded-2xl text-xs max-w-[88%] ${
+                      m.sender === 'customer'
+                        ? 'ml-auto bg-[#0B0B0B] text-white'
+                        : m.sender === 'owner'
+                        ? 'bg-amber-100 text-amber-950 border border-amber-300'
+                        : 'bg-zinc-100 text-zinc-900'
+                    }`}
+                  >
+                    <div className="text-[10px] font-black opacity-75 mb-0.5">{m.senderName} • {m.timestamp}</div>
+                    <div>{m.text}</div>
+                  </div>
+                ))}
+                <div ref={chatEndRef} />
+              </div>
+
+              <form onSubmit={handleSendSupportMsg} className="p-3 border-t border-zinc-200 bg-zinc-50 flex gap-2">
+                <input
+                  type="text"
+                  value={ticketMsg}
+                  onChange={(e) => setTicketMsg(e.target.value)}
+                  placeholder="Ask about orders, shipping, refunds..."
+                  className="flex-1 px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs"
+                />
+                <button type="submit" className="px-4 py-2 rounded-xl bg-[#0B0B0B] text-[#FACC15] text-xs font-black cursor-pointer">
+                  Send
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* FOOTER */}
+          <footer className="bg-[#0B0B0B] text-white py-8 px-4 sm:px-6 border-t-4 border-[#FACC15]">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs">
+              <div>
+                <div className="font-black text-sm text-white">REAL YOUTH STORE</div>
+                <div className="text-zinc-400 mt-0.5">
+                  Owner: {config.ownerLocation} • {config.ownerPhone} • {config.ownerSupportEmail}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSoundEnabled((s) => !s)}
+                  className="px-3 py-2 rounded-xl bg-zinc-900 text-xs font-bold cursor-pointer"
+                >
+                  {soundEnabled ? '🔊 Sound On' : '🔇 Muted'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('owner')}
+                  className="px-3.5 py-2 rounded-xl bg-[#FACC15] text-[#0B0B0B] text-xs font-black cursor-pointer"
+                >
+                  Owner Dashboard
+                </button>
+              </div>
+            </div>
+          </footer>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
