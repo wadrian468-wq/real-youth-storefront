@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: real-youth-backend
+    runtime: node
+    rootDir: backend/real-youth-backend
+    plan: free
+    buildCommand: npm install && npx prisma generate
+    startCommand: npm start
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: NODE_ENV
+        value: production
